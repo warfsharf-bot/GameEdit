@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bg3" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1c0d12"/>
+      <stop offset="100%" stop-color="#09070b"/>
+    </linearGradient>
+    <linearGradient id="fire3" x1="20" y1="16" x2="108" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f43f5e"/>
+      <stop offset="55%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#facc15"/>
+    </linearGradient>
+    <radialGradient id="glow3" cx="64" cy="60" r="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f43f5e" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#f43f5e" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg3)" stroke="url(#fire3)" stroke-width="3"/>
+  <circle cx="64" cy="60" r="46" fill="url(#glow3)"/>
+  <path d="M64 16L104 30V64C104 88 86 104 64 114C42 104 24 88 24 64V30L64 16Z" fill="rgba(244,63,94,0.1)" stroke="url(#fire3)" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M64 26L94 37V63C94 81 80 94 64 102C48 94 34 81 34 63V37L64 26Z" stroke="#fb7185" stroke-width="1.5" opacity="0.5"/>
+  <!-- Wings + reticle core -->
+  <path d="M36 56L50 56L56 62L50 68L36 68L42 62L36 56Z" fill="url(#fire3)"/>
+  <path d="M92 56L78 56L72 62L78 68L92 68L86 62L92 56Z" fill="url(#fire3)"/>
+  <polygon points="64,42 74,62 64,82 54,62" fill="#0f0910" stroke="url(#fire3)" stroke-width="3"/>
+  <circle cx="64" cy="62" r="5" fill="#fef08a"/>
+</svg>

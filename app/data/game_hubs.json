@@ -1,0 +1,2189 @@
+[
+  {
+    "id": "cs2",
+    "tagline": "Тактический 5v5 шутер · Source 2",
+    "banner": "assets/games/cs2.jpg",
+    "accent": "#f59e0b",
+    "launch_options": "-novid -high -allow_third_party_software +exec autoexec.cfg",
+    "launch_notes": "Убирает стартовую заставку, задаёт высокий приоритет процессу и подгружает ваш autoexec.cfg.",
+    "config_path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Counter-Strike Global Offensive\\game\\csgo\\cfg",
+    "binds": [
+      {
+        "title": "Прыжок на колёсико мыши",
+        "key_hint": "MWheelDown / MWheelUp",
+        "command": "bind \"mwheeldown\" \"+jump\"; bind \"mwheelup\" \"+jump\"",
+        "description": "Стандарт для распрыжки (bunnyhop) и стабильных прыжков на ящики без мискликов.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Быстрая смена руки (Left / Right)",
+        "key_hint": "H",
+        "command": "bind \"h\" \"switchhands\"",
+        "description": "Мгновенно перекидывает оружие в другую руку, чтобы модель не перекрывала угол обзора.",
+        "tag": "Обзор"
+      },
+      {
+        "title": "Растягивание прицела на весь экран (под смоки)",
+        "key_hint": "T",
+        "command": "bind \"t\" \"toggle cl_crosshairsize 2 1000\"",
+        "description": "Разворачивает линии прицела до краёв экрана для ориентиров при раскидке гранат (подставьте свой размер вместо 2).",
+        "tag": "Гранаты"
+      },
+      {
+        "title": "Прямой выбор гранат (без пролистывания 4)",
+        "key_hint": "F / Q / X / 4",
+        "command": "bind \"f\" \"slot7\"; bind \"q\" \"slot8\"; bind \"x\" \"slot10\"; bind \"4\" \"slot6\"",
+        "description": "Флешка (slot7), смок (slot8), молотов (slot10), осколочная (slot6) — достаются мгновенно в один клик.",
+        "tag": "Гранаты"
+      },
+      {
+        "title": "Увеличение радара по кнопке",
+        "key_hint": "Z",
+        "command": "bind \"z\" \"toggle cl_radar_scale 0.35 0.75\"",
+        "description": "Переключает масштаб радара: удобно находить бомбу в смоку и видеть всю карту на ретейках.",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Быстрый дроп бомбы без переключения",
+        "key_hint": "C",
+        "command": "bind \"c\" \"slot3; slot5; drop; lastinv\"",
+        "description": "Мгновенно сбрасывает C4 тиммейту и возвращает основное оружие обратно в руки.",
+        "tag": "Утилити"
+      },
+      {
+        "title": "Клатч-биндер: мут голосового чата",
+        "key_hint": "V",
+        "command": "bind \"v\" \"toggle voice_modenable 0 1\"",
+        "description": "Выключает голос тиммейтов в клатче 1vX, чтобы идеально слышать шаги и дефуз.",
+        "tag": "Клатч"
+      },
+      {
+        "title": "Быстрое переключение громкости игры",
+        "key_hint": "J",
+        "command": "bind \"j\" \"toggle volume 0.15 0.65\"",
+        "description": "Позволяет приглушить звук на разминке или после смерти и вернуть боевую громкость одним нажатием.",
+        "tag": "Аудио"
+      },
+      {
+        "title": "Пинг позиции игрока на колёсико",
+        "key_hint": "Mouse3",
+        "command": "bind \"mouse3\" \"player_ping\"",
+        "description": "Ставит точную метку позиции врага или сброшенного оружия для команды.",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Запретить открытие меню закупки на E",
+        "key_hint": "Консоль / autoexec",
+        "command": "cl_use_opens_buy_menu 0",
+        "description": "Убирает случайное открытие магазина при подборе дропа на спавне клавишей E.",
+        "tag": "Утилити"
+      },
+      {
+        "title": "Быстрый закуп (AK/M4 + Броня + Набор)",
+        "key_hint": "Numpad 1 / 2",
+        "command": "bind \"kp_1\" \"buy vesthelm; buy ak47; buy m4a1_silencer; buy defuser;\"; bind \"kp_2\" \"buy smokegrenade; buy flashbang; buy molotov; buy hegrenade;\"",
+        "description": "Закупает полный комплект за 0.1 секунды в начале раунда, не открывая меню.",
+        "tag": "Закуп"
+      },
+      {
+        "title": "Тренировка раскидок: полёт (Noclip)",
+        "key_hint": "N",
+        "command": "bind \"n\" \"noclip\"",
+        "description": "Быстрое перемещение по карте на локальном тренировочном сервере (sv_cheats 1).",
+        "tag": "Тренировка"
+      },
+      {
+        "title": "Тренировка раскидок: повтор последней гранаты",
+        "key_hint": "P",
+        "command": "bind \"p\" \"sv_rethrow_last_grenade\"",
+        "description": "Повторно кидает последнюю брошенную гранату, чтобы проверить флешку или смок глазами врага.",
+        "tag": "Тренировка"
+      },
+      {
+        "title": "Показ телеметрии FPS / Пинг / Потери пакетов",
+        "key_hint": "Консоль / autoexec",
+        "command": "cl_hud_telemetry_frametime_show 2; cl_hud_telemetry_ping_show 2; cl_hud_telemetry_net_misdelivery_show 2",
+        "description": "Включает встроенный компактный мониторинг кадров и сети CS2 в углу экрана.",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Убрать трассеры своих пуль (чище спрей)",
+        "key_hint": "Консоль / autoexec",
+        "command": "r_drawtracers_firstperson 0",
+        "description": "Скрывает отвлекающие трассеры от собственных выстрелов, оставляя видимыми трассеры врагов сквозь дым.",
+        "tag": "Стрельба"
+      },
+      {
+        "title": "Убрать надпись билда в левом нижнем углу",
+        "key_hint": "Консоль / autoexec",
+        "command": "r_show_build_info false",
+        "description": "Удаляет техническую строку версии CS2 в углу экрана — чистый интерфейс.",
+        "tag": "Обзор"
+      },
+      {
+        "title": "Про-Viewmodel (оружие меньше перекрывает обзор)",
+        "key_hint": "Консоль / autoexec",
+        "command": "viewmodel_fov 68; viewmodel_offset_x 2.5; viewmodel_offset_y 0; viewmodel_offset_z -1.5; viewmodel_presetpos 2",
+        "description": "Стандартное положение рук большинства про-игроков: максимальный обзор правой стороны экрана.",
+        "tag": "Обзор"
+      },
+      {
+        "title": "Обзорный радар всей карты (без центрирования)",
+        "key_hint": "Консоль / autoexec",
+        "command": "cl_radar_always_centered 0; cl_radar_scale 0.4; cl_hud_radar_scale 1.15; cl_radar_icon_scale_min 0.7",
+        "description": "На радаре всегда видна вся карта целиком — легче читать ротейты и позиции тиммейтов.",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Тренировка: мгновенно убрать дымы и звуки",
+        "key_hint": "K (Локальный сервер)",
+        "command": "bind \"k\" \"sv_cheats 1; ent_fire smokegrenade_projectile kill; stopsound\"",
+        "description": "Моментально развеивает все брошенные смоки при тренировке раскидок — не нужно ждать по 18 секунд.",
+        "tag": "Тренировка"
+      },
+      {
+        "title": "Сохранить конфиг (и проверить список биндов)",
+        "key_hint": "Консоль / autoexec",
+        "command": "host_writeconfig",
+        "description": "Записывает настройки и бинды в конфиг CS2 (посмотреть все назначенные клавиши можно командой key_listboundkeys).",
+        "tag": "Утилити"
+      }
+    ],
+    "graphics_settings": [
+      {
+        "setting": "Повышенный контраст игроков",
+        "value": "Вкл",
+        "impact": "Видимость",
+        "reason": "Подсвечивает силуэты врагов на фоне тёмных стен и дыма."
+      },
+      {
+        "setting": "Режим сглаживания (MSAA)",
+        "value": "2× или 4×",
+        "impact": "Чёткость",
+        "reason": "Убирает лесенки на дальних дистанциях при минимальной потере FPS."
+      },
+      {
+        "setting": "Общее качество теней",
+        "value": "Высокое",
+        "impact": "Видимость",
+        "reason": "Позволяет видеть динамические тени врагов из-за углов."
+      },
+      {
+        "setting": "Детализация моделей и текстур",
+        "value": "Низкое / Среднее",
+        "impact": "FPS++",
+        "reason": "Снижает нагрузку на VRAM без потери читаемости моделей."
+      },
+      {
+        "setting": "Детализация шейдеров и частиц",
+        "value": "Низкое",
+        "impact": "FPS++",
+        "reason": "Меньше просадок FPS в смоках и при взрывах молотова."
+      },
+      {
+        "setting": "Глобальное затенение (Ambient Occlusion)",
+        "value": "Выкл / Среднее",
+        "impact": "FPS++",
+        "reason": "Отключение экономит 10–15% FPS, среднее даёт мягкие тени у стен."
+      },
+      {
+        "setting": "NVIDIA Reflex Low Latency",
+        "value": "Вкл + Ускорение",
+        "impact": "Input Lag",
+        "reason": "Минимизирует задержку очереди рендера GPU."
+      },
+      {
+        "setting": "FidelityFX Super Resolution (FSR)",
+        "value": "Выкл (Натив)",
+        "impact": "Чёткость",
+        "reason": "FSR замыливает дальние головы; лучше снизить разрешение (4:3 1280×960)."
+      }
+    ],
+    "optimization_tips": [
+      "Включите полноэкранный режим (Fullscreen) для минимальной задержки кадра, или Fullscreen Windowed при использовании оверлея прицела.",
+      "Задайте fps_max 0 (или чуть ниже стабильного максимума) и отключите V-Sync — вертикальная синхронизация добавляет 15–30 мс задержки.",
+      "В настройках звука включите «Изоляция перспективы» ≈ 50–70% и профиль «Чёткий» (Crisp) для точного позиционирования шагов."
+    ]
+  },
+  {
+    "id": "valorant",
+    "tagline": "Тактический 5v5 шутер · Riot Games",
+    "banner": "assets/games/valorant.jpg",
+    "accent": "#ef4444",
+    "launch_options": "",
+    "launch_notes": "VALORANT запускается через Riot Client и не использует параметры запуска Steam.",
+    "config_path": "%LOCALAPPDATA%\\VALORANT\\Saved\\Config",
+    "binds": [
+      {
+        "title": "Прыжок на колёсико вниз + Пробел",
+        "key_hint": "MWheelDown + Space",
+        "command": "",
+        "description": "Позволяет идеально выполнять jump-peeking (разведка угла в прыжке) и распрыжку за Neon/Raze.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Абилки передвижения/флешки на боковые кнопки мыши",
+        "key_hint": "Mouse4 / Mouse5",
+        "command": "",
+        "description": "Перенос рывка (Jett Dash, Reyna Dismiss, Chamber TP) или флешки на мышь освобождает пальцы WASD во время стрейфа.",
+        "tag": "Бой"
+      },
+      {
+        "title": "Удержание приседания (Hold Crouch)",
+        "key_hint": "Left Ctrl",
+        "command": "",
+        "description": "Всегда используйте Hold вместо Toggle, чтобы моментально вставать после короткого спрея.",
+        "tag": "Стрельба"
+      },
+      {
+        "title": "Раздельная кнопка «Пинг опасности»",
+        "key_hint": "Z / Mouse3",
+        "command": "",
+        "description": "Ставит метку без открытия колеса пингов — ускоряет коллы и прострелы через смоки.",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Ультимейт на X без случайных мискликов",
+        "key_hint": "X / V",
+        "command": "",
+        "description": "Достаточно близко для быстрого каста, но исключает случайное нажатие при переключении оружия.",
+        "tag": "Способности"
+      },
+      {
+        "title": "Быстрая установка и сброс спайка",
+        "key_hint": "4 (Взять) / G (Сбросить)",
+        "command": "",
+        "description": "Чёткое разделение слота спайка и кнопки взаимодействия F не мешает подбирать оружие на пленте.",
+        "tag": "Утилити"
+      },
+      {
+        "title": "Переключение на нож и обратно (Quick Switch)",
+        "key_hint": "Q / 3",
+        "command": "",
+        "description": "Ускоряет выход из зума Operator/Marshal и мгновенный переход на бег с ножом.",
+        "tag": "Бой"
+      },
+      {
+        "title": "Голосовой чат команды на удобную клавишу",
+        "key_hint": "V / CapsLock / Alt",
+        "command": "",
+        "description": "Удобнее стандартной V, если палец занят на пробеле — позволяет давать инфу прямо во время перестрелки.",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Открытие полной карты на Tab / CapsLock",
+        "key_hint": "CapsLock / Tab",
+        "command": "",
+        "description": "Быстрый контроль экономики, ультимейтов и расстановки команды на большой карте.",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Прицеливание ADS в режиме Hold (удержание)",
+        "key_hint": "ПКМ (Hold)",
+        "command": "",
+        "description": "Быстрее выходите из прицела при фланге; для снайперов (Operator) можно оставить Toggle по привычке.",
+        "tag": "Стрельба"
+      },
+      {
+        "title": "Отключение прокрутки оружия колёсиком",
+        "key_hint": "Колёсико = только прыжок",
+        "command": "",
+        "description": "Убирает случайное переключение пушки во время прыжка или стрельбы — слоты 1/2/3 всегда надёжнее.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Индивидуальные профили биндов под агентов",
+        "key_hint": "Controls → Actions → Agent Profiles",
+        "command": "",
+        "description": "Создайте отдельные раскладки под Jett, Neon, Astra или Chamber, не ломая привычные кнопки на остальных агентах.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Буфер прямого ввода мыши (RawInputBuffer)",
+        "key_hint": "General → Mouse → RawInputBuffer = ON",
+        "command": "",
+        "description": "Включает аппаратную обработку высоких частот опроса (1000–8000 Hz) без просадок FPS и рывков прицела.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Обзорная миникарта всей карты сразу",
+        "key_hint": "Minimap → Keep Centered: OFF · Size 1.0 · Zoom 0.9",
+        "command": "",
+        "description": "Показывает всю карту целиком без открытия Tab/M — быстрее читаете перетяжки врагов и позиции команды.",
+        "tag": "Инфа"
+      }
+    ],
+    "graphics_settings": [
+      {
+        "setting": "Многопоточный рендеринг",
+        "value": "Вкл",
+        "impact": "FPS++",
+        "reason": "Обязательно на процессорах с 4+ ядрами — прирост FPS до 40%."
+      },
+      {
+        "setting": "Качество материалов / текстур / деталей",
+        "value": "Низкое",
+        "impact": "FPS++",
+        "reason": "Убирает визуальный шум на картах (листву, декор) и повышает стабильность 1% Low FPS."
+      },
+      {
+        "setting": "Виньетка и V-Sync",
+        "value": "Выкл",
+        "impact": "Input Lag",
+        "reason": "V-Sync сильно увеличивает инпут-лаг, виньетка затемняет края экрана."
+      },
+      {
+        "setting": "Улучшенная чёткость (Improve Clarity)",
+        "value": "Выкл",
+        "impact": "FPS++",
+        "reason": "Включает пост-обработку, добавляющую лишние миллисекунды к рендеру."
+      },
+      {
+        "setting": "Свечение (Bloom)",
+        "value": "Выкл (или Вкл под прицел)",
+        "impact": "Видимость",
+        "reason": "Отключение делает вспышки абилок менее ослепляющими."
+      },
+      {
+        "setting": "NVIDIA Reflex Low Latency",
+        "value": "Вкл + Ускорение",
+        "impact": "Input Lag",
+        "reason": "Снижает системную задержку при неполной загрузке GPU."
+      },
+      {
+        "setting": "Подсветка врагов",
+        "value": "Жёлтый (Протанопия) / Фиолетовый",
+        "impact": "Видимость",
+        "reason": "Максимальный контраст против красных и тёмных стен карт."
+      }
+    ],
+    "optimization_tips": [
+      "Включите «Буфер необработанных данных» (Raw Input Buffer = Вкл) в разделе Общие → Мышь — критично для мышек с частотой 1000–8000 Гц.",
+      "Ограничьте FPS в меню (60–120 FPS), но оставьте FPS в игре без лимита (либо чуть ниже максимума при загрузке GPU > 95%).",
+      "Отключите «Тела» (Corpses = Выкл), чтобы вместо моделей врагов отображались компактные диски — они не перекрывают обзор."
+    ]
+  },
+  {
+    "id": "apex",
+    "tagline": "Динамичный Battle Royale · Source",
+    "banner": "assets/games/apex.jpg",
+    "accent": "#dc2626",
+    "launch_options": "+fps_max 0 -novid -high -dev",
+    "launch_notes": "Снимает ограничение 144 FPS и убирает вступительный ролик EA/Respawn.",
+    "config_path": "%USERPROFILE%\\Saved Games\\Respawn\\Apex\\local",
+    "binds": [
+      {
+        "title": "Tap-Strafe на колёсико вверх",
+        "key_hint": "MWheelUp",
+        "command": "bind_US_standard \"MWHEELUP\" \"+forward\" 0",
+        "description": "Позволяет резко менять траекторию в воздухе на 90–180° без потери скорости.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Прыжок и Wallbounce на колёсико вниз",
+        "key_hint": "MWheelDown",
+        "command": "bind_US_standard \"MWHEELDOWN\" \"+jump\" 0",
+        "description": "Упрощает отскоки от стен (wallbounce), бхоп при хиле и тайминг прыжков с зиплайна.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Hold Crouch + Toggle Crouch раздельно",
+        "key_hint": "Left Ctrl (Hold) + C (Toggle)",
+        "command": "",
+        "description": "Hold на Ctrl для стрейф-приседаний и superglide; Toggle на C для длинных слайдов по склонам.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Быстрое убирание оружия (Holster)",
+        "key_hint": "3 / Mouse4",
+        "command": "",
+        "description": "Убирайте оружие во время любых перебежек и слайд-джампов — скорость движения заметно выше.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Прямой бинд батарейки щита (Shield Battery)",
+        "key_hint": "4 / 5",
+        "command": "",
+        "description": "Мгновенный запуск батарейки за укрытием без открытия радиального колеса хилок.",
+        "tag": "Хил"
+      },
+      {
+        "title": "Прямые бинды ячейки, аптечки и шприца",
+        "key_hint": "5 (Cell) / 6 (Medkit) / 7 (Syringe)",
+        "command": "",
+        "description": "Раздельные кнопки для каждого типа лечения экономят доли секунды в затяжных файтах.",
+        "tag": "Хил"
+      },
+      {
+        "title": "Пинг врага на среднюю кнопку / F",
+        "key_hint": "Mouse3 / F",
+        "command": "",
+        "description": "Позволяет мгновенно подсветить противника, не отрывая пальцы от WASD.",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Тактическая способность на Q / Mouse5",
+        "key_hint": "Q / Mouse5",
+        "command": "",
+        "description": "Перенос тактики на боковую кнопку мыши удобен для мобильных легенд (Pathfinder, Horizon, Wraith, Octane).",
+        "tag": "Бой"
+      },
+      {
+        "title": "Взаимодействие (лут, двери, зиплайн) на E",
+        "key_hint": "E",
+        "command": "",
+        "description": "Удобный быстрый спам зиплайна и контроль дверей в ближнем бою.",
+        "tag": "Утилити"
+      },
+      {
+        "title": "Переключение режима стрельбы / Вторичное действие",
+        "key_hint": "B / H",
+        "command": "",
+        "description": "Быстрый отзыв дрона Crypto, снятие стен Rampart и переключение режимов (Hemlok/Flatline/Sentinel).",
+        "tag": "Бой"
+      },
+      {
+        "title": "Отмена закрытия ящика при уроне (Армор-свап)",
+        "key_hint": "Gameplay → Taking Damage Closes Deathbox = OFF",
+        "command": "",
+        "description": "Критичная настройка: ящик не закроется при попадании пули, позволяя сделать мгновенный swap брони.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Базовые команды autoexec для чистого ввода",
+        "key_hint": "autoexec.cfg",
+        "command": "m_rawinput 1; mouse_acceleration 0; cl_ragdoll_maxcount 0; func_break_max_pieces 0",
+        "description": "Фиксирует прямой ввод мыши без акселерации и убирает лишний мусор от сломанных дверей.",
+        "tag": "Конфиг"
+      },
+      {
+        "title": "Механика Superglide (Space + C большим пальцем)",
+        "key_hint": "Space (Jump) + C (Crouch Toggle)",
+        "command": "",
+        "description": "Нажатие Space суставом и C кончиком большого пальца одновременно в верхний кадр залезания даёт стабильный суперглайд без конфигов.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Не отключать звук при сворачивании (Alt-Tab)",
+        "key_hint": "autoexec.cfg",
+        "command": "sound_without_focus \"1\"",
+        "description": "Звук игры продолжает работать при Alt-Tab — вы не пропустите старт матча и выбор легенды.",
+        "tag": "Конфиг"
+      },
+      {
+        "title": "Отключить авто-смену пушки при пустом магазине",
+        "key_hint": "Gameplay → Auto-Cycle Weapon on Empty = OFF",
+        "command": "",
+        "description": "Убирает ситуацию, когда игра сама меняет пушку в ту же миллисекунду, что и вы — и вы возвращаетесь обратно на пустой ствол.",
+        "tag": "Обязательно"
+      }
+    ],
+    "graphics_settings": [
+      {
+        "setting": "Поле зрения (FOV)",
+        "value": "104 – 110",
+        "impact": "Видимость",
+        "reason": "Стандарт про-сцены для контроля ближних файтов и вертикальной мобильности."
+      },
+      {
+        "setting": "Бюджет потоковой передачи текстур",
+        "value": "2–3 ГБ (Низкое)",
+        "impact": "FPS++",
+        "reason": "Убирает микрофризы подгрузки и оставляет запас видеопамяти."
+      },
+      {
+        "setting": "Сглаживание (TSAA)",
+        "value": "Выкл",
+        "impact": "Чёткость",
+        "reason": "TSAA заметно мылит цели на дистанции; отключение повышает чёткость и FPS."
+      },
+      {
+        "setting": "Тени, объёмное освещение, Ragdolls",
+        "value": "Выкл / Низкое",
+        "impact": "FPS++",
+        "reason": "Даёт +25–35% FPS в тяжёлых точках интереса и финальных зонах."
+      },
+      {
+        "setting": "Детализация моделей",
+        "value": "Низкое / Среднее",
+        "impact": "FPS++",
+        "reason": "Минимизирует падение кадров при взрывах ультимейтов."
+      },
+      {
+        "setting": "NVIDIA Reflex",
+        "value": "Вкл + Ускорение",
+        "impact": "Input Lag",
+        "reason": "Обязательно для стабильного трекинга в ближнем бою."
+      }
+    ],
+    "optimization_tips": [
+      "Включите в настройках игры «Отключить закрытие ящика при получении урона» (Taking Damage Closes Deathbox = Выкл) — обязательно для армор-свапов!",
+      "Поставьте «Тряска экрана при спринте» (Sprint View Shake) на Минимум, чтобы прицел не качался на бегу.",
+      "Используйте DX12 режим запуска (если карта RTX 20/30/40/50 или RX 6000/7000) — в Apex DX12 даёт намного более ровный фреймтайм."
+    ]
+  },
+  {
+    "id": "overwatch2",
+    "tagline": "Командный геройский шутер · Blizzard",
+    "banner": "assets/games/overwatch2.jpg",
+    "accent": "#f97316",
+    "launch_options": "",
+    "launch_notes": "Запускается через Battle.net или Steam; все основные оптимизации находятся внутри клиента.",
+    "config_path": "%USERPROFILE%\\Documents\\Overwatch\\Settings",
+    "binds": [
+      {
+        "title": "Ближний бой (Quick Melee) на боковую кнопку мыши",
+        "key_hint": "Mouse4 / V",
+        "command": "",
+        "description": "Обязательно для добивания лоу-HP целей и комбо-канселов на Tracer, Genji, Winston, Cassidy и Kiriko.",
+        "tag": "Бой"
+      },
+      {
+        "title": "Прыжок на колёсико и ПКМ (для Lucio)",
+        "key_hint": "MWheelDown / Right Click",
+        "command": "",
+        "description": "Колёсико даёт идеальный wall-skim и набор скорости на стенах за Lucio.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Удержание зума (Hold to Zoom) для Widowmaker / Ana",
+        "key_hint": "ПКМ (Toggle Zoom = OFF)",
+        "command": "",
+        "description": "Позволяет быстрее делать quick-scope выстрелы и моментально выходить из прицела для обзора.",
+        "tag": "Стрельба"
+      },
+      {
+        "title": "Быстрый пинг врага / фланкера",
+        "key_hint": "G / Mouse5",
+        "command": "",
+        "description": "Мгновенная подсветка Sombra/Tracer/Genji для саппортов без микрофона.",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Удержание приседания (Hold Crouch)",
+        "key_hint": "Left Ctrl / Alt",
+        "command": "",
+        "description": "Удобный спам-присед в дуэлях 1v1 против Widowmaker, Cassidy и Ashe.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Быстрая смена оружия на колёсико / 1-2",
+        "key_hint": "MWheelUp / Mouse5",
+        "command": "",
+        "description": "Мгновенное переключение пистолета Mercy и молотка Torbjorn.",
+        "tag": "Бой"
+      },
+      {
+        "title": "«Нужно лечение» и «Ульта готова» на отдельные кнопки",
+        "key_hint": "X / Z",
+        "command": "",
+        "description": "Стандартная быстрая координация пушей и комбо-ультимейтов (Nano-Blade, Grav-Dragon).",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Подтверждение ультимейта (Ana / Echo)",
+        "key_hint": "Hero Settings → Confirm Ultimate = ON",
+        "command": "",
+        "description": "Исключает случайный Nano Boost в пролетающего мимо союзника вместо нужной цели.",
+        "tag": "Герои"
+      },
+      {
+        "title": "Бег по стенам спиной вперёд (Lucio)",
+        "key_hint": "Hero Settings → Allow Backwards Wall Ride = ON",
+        "command": "",
+        "description": "Позволяет уходить по стенам спиной вперёд, продолжая отстреливаться.",
+        "tag": "Герои"
+      },
+      {
+        "title": "Приоритет луча на цель в прицеле (Mercy)",
+        "key_hint": "Guardian Angel Target Priority = Prefer Facing",
+        "command": "",
+        "description": "Даёт свободу перелётов к любому союзнику в поле зрения, не отрывая луч от основного DPS.",
+        "tag": "Герои"
+      },
+      {
+        "title": "High Precision Mouse Input (межкадровый ввод)",
+        "key_hint": "Gameplay → High Precision Mouse Input = ON",
+        "command": "",
+        "description": "Обрабатывает движение мыши и клики между кадрами — обязательная скрытая настройка для хитсканов (Widow, Cassidy, Ashe).",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Снизить прозрачность маркеров точки (20%)",
+        "key_hint": "Gameplay → HUD → Waypoint Opacity = 20%",
+        "command": "",
+        "description": "Иконки точки и груза больше не закрывают головы врагов, когда вы держите прострел через объект.",
+        "tag": "Обзор"
+      }
+    ],
+    "graphics_settings": [
+      {
+        "setting": "Масштаб прорисовки (Render Scale)",
+        "value": "100% (или 75% на слабых GPU)",
+        "impact": "Чёткость",
+        "reason": "Отключите динамическое масштабирование, чтобы картинка не мылилась в файте."
+      },
+      {
+        "setting": "Высокая точность ввода мыши",
+        "value": "Вкл",
+        "impact": "Input Lag",
+        "reason": "В разделе Управление → Дополнительно; считывает клики внутри тиков симуляции."
+      },
+      {
+        "setting": "Уменьшение буферизации (Reduce Buffering)",
+        "value": "Вкл",
+        "impact": "Input Lag",
+        "reason": "Снижает задержку вывода на 1 кадр."
+      },
+      {
+        "setting": "NVIDIA Reflex",
+        "value": "Вкл + Ускорение",
+        "impact": "Input Lag",
+        "reason": "Максимально отзывчивый трекинг на 144–360 Гц мониторах."
+      },
+      {
+        "setting": "Качество теней, тумана, отражений",
+        "value": "Низкое / Выкл",
+        "impact": "FPS++",
+        "reason": "Убирает визуальную кашу из эффектов и удерживает стабильные 240+ FPS."
+      },
+      {
+        "setting": "Качество моделей",
+        "value": "Низкое",
+        "impact": "Видимость",
+        "reason": "Убирает часть декоративных кустов и лишних пропов на картах."
+      }
+    ],
+    "optimization_tips": [
+      "Обязательно включите «Высокая точность ввода мыши» (Enable High Precision Mouse Input) — без этого стрельба хитсканов ощущается менее точно.",
+      "В настройках FPS выберите «Пользовательский» и поставьте лимит чуть ниже стабильного максимума или 300–400 FPS, чтобы GPU не упирался в 99%.",
+      "Включите звуковые сигналы при смерти союзников и врагов — это даёт мгновенное понимание, выигран ли тимфайт."
+    ]
+  },
+  {
+    "id": "fortnite",
+    "tagline": "Battle Royale & Строительство · UE5",
+    "banner": "assets/games/fortnite.jpg",
+    "accent": "#3b82f6",
+    "launch_options": "-USEALLAVAILABLECORES -nosplash -notexturestreaming",
+    "launch_notes": "Указывается в Epic Games Launcher → Настройки → Fortnite → Дополнительные аргументы.",
+    "config_path": "%LOCALAPPDATA%\\FortniteGame\\Saved\\Config\\WindowsClient",
+    "binds": [
+      {
+        "title": "Scroll Wheel Reset (мгновенный сброс редакта)",
+        "key_hint": "MWheelDown",
+        "command": "",
+        "description": "Назначьте «Редактировать постройку» (2-й слот) и «Сбросить редактирование» на колёсико вниз — стенка закрывается одним щелчком.",
+        "tag": "Редакт"
+      },
+      {
+        "title": "Распределение построек без снятия пальцев с WASD",
+        "key_hint": "Mouse4 (Стена) · Mouse5 (Лестница) · Q (Пол) · Shift/V (Конус)",
+        "command": "",
+        "description": "Позволяет крутить 90s, тоннели и боксфайты, сохраняя полный контроль стрейфов A/D.",
+        "tag": "Стройка"
+      },
+      {
+        "title": "Редактирование на E или F + Confirm Edit on Release",
+        "key_hint": "E / F",
+        "command": "",
+        "description": "Подтверждение редакта при отпускании ЛКМ (или Both) заметно ускоряет серийные эдиты.",
+        "tag": "Редакт"
+      },
+      {
+        "title": "Мгновенный лут на колёсико вверх",
+        "key_hint": "MWheelUp (Use / Interact)",
+        "command": "",
+        "description": "Позволяет выигрывать 50/50 дропы на сундуках и забирать оружие с пола быстрее соперника.",
+        "tag": "Лут"
+      },
+      {
+        "title": "Самый быстрый слот под дробовик (Pump)",
+        "key_hint": "1 / 2 / Q",
+        "command": "",
+        "description": "После каждого редакта дробовик должен доставаться мгновенно без тянущихся пальцев.",
+        "tag": "Бой"
+      },
+      {
+        "title": "Слоты ПП / Штурмовой и хилок",
+        "key_hint": "2 (AR) · 3 (SMG) · 4 / Z / X (Хилки)",
+        "command": "",
+        "description": "Чёткая фиксация слотов (плюс Auto-Sort Consumables to Right) исключает путаницу в эндгейме.",
+        "tag": "Бой"
+      },
+      {
+        "title": "Кирка на Tab / CapsLock / 1",
+        "key_hint": "Tab / CapsLock",
+        "command": "",
+        "description": "Быстрое переключение на кирку для захвата чужих стенок (wall replace).",
+        "tag": "Стройка"
+      },
+      {
+        "title": "Тактический спринт на удобную клавишу",
+        "key_hint": "Left Shift / Alt / C",
+        "command": "",
+        "description": "Освободите Shift под конус или спринт так, чтобы легко комбинировать спринт + прыжок + мантлинг.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Приседание и Подкат на Left Ctrl / C",
+        "key_hint": "Left Ctrl / C",
+        "command": "",
+        "description": "Быстрый подкат с горки для бесплатного разгона и резкого ухода с линии огня.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Отключение Pre-Edit (Disable Pre-Edit Option = ON)",
+        "key_hint": "Settings → Building → Disable Pre-Edit",
+        "command": "",
+        "description": "Исключает случайное пред-редактирование чертежей в хаотичном боксфайте.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Быстрая метка опасности (Danger Ping)",
+        "key_hint": "Mouse3 / V",
+        "command": "",
+        "description": "Двойной клик ставит красную метку врага прямо во время перестрелки.",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Нативный Double Movement + блокировка ввода мыши",
+        "key_hint": "Mouse → Lock Input as Mouse ON · Diagonals 70–76°",
+        "command": "",
+        "description": "Чистые боковые углы стрейфа прямо в настройках Fortnite без стороннего софта и без скачков интерфейса.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Авто-открытие дверей в боксфайтах",
+        "key_hint": "Settings → Game → Auto Open Doors = ON",
+        "command": "",
+        "description": "Если вы случайно отредактировали дверь вместо окна — персонаж откроет её на бегу, а не застрянет перед врагом.",
+        "tag": "Обязательно"
+      }
+    ],
+    "graphics_settings": [
+      {
+        "setting": "Режим рендеринга",
+        "value": "Производительность (Performance Mode)",
+        "impact": "FPS++",
+        "reason": "Абсолютный стандарт про-сцены Fortnite: минимальная задержка и прозрачные постройки."
+      },
+      {
+        "setting": "Дальность прорисовки",
+        "value": "Среднее / Далеко",
+        "impact": "Видимость",
+        "reason": "Позволяет вовремя видеть лут и врагов без перегрузки CPU."
+      },
+      {
+        "setting": "Текстуры и Сетки (Meshes)",
+        "value": "Низкое",
+        "impact": "FPS++",
+        "reason": "Максимальный FPS в эндгейме на 40+ человек в маленькой зоне."
+      },
+      {
+        "setting": "Тени, Lumen, Nanite",
+        "value": "Выкл",
+        "impact": "FPS++",
+        "reason": "Огромная экономия ресурсов видеокарты и чистое освещение в боксах."
+      },
+      {
+        "setting": "NVIDIA Reflex Low Latency",
+        "value": "Вкл + Ускорение",
+        "impact": "Input Lag",
+        "reason": "Критично для быстрых эдитов и пиков."
+      }
+    ],
+    "optimization_tips": [
+      "В Epic Games Launcher откройте «Параметры установки» Fortnite и снимите галочку «Текстуры высокого разрешения» — экономит 20+ ГБ и убирает статтеры.",
+      "Отключите «Повторы» (Record Replays = Выкл) в настройках игры — постоянная запись реплеев нагружает диск и процессор.",
+      "Включите «Визуализацию звуковых эффектов» — на экране появятся индикаторы шагов, выстрелов и сундуков."
+    ]
+  },
+  {
+    "id": "r6s",
+    "tagline": "Тактический CQB-шутер · AnvilNext",
+    "banner": "assets/games/r6s.jpg",
+    "accent": "#64748b",
+    "launch_options": "",
+    "launch_notes": "Выбор DirectX 12 / DirectX 11 доступен в параметрах запуска Ubisoft Connect / Steam.",
+    "config_path": "%USERPROFILE%\\Documents\\My Games\\Rainbow Six - Siege",
+    "binds": [
+      {
+        "title": "Наклоны (Quick-Peek / Shaiko Peek)",
+        "key_hint": "Q / E (Toggle)",
+        "command": "",
+        "description": "Режим Toggle позволяет быстро комбинировать A/D стрейфы и наклоны при проверке углов.",
+        "tag": "Пики"
+      },
+      {
+        "title": "Продвинутая установка гаджетов (Advanced Gadget)",
+        "key_hint": "Controls → Gadget Deployment = Advanced",
+        "command": "",
+        "description": "Позволяет мгновенно отменить установку заряда, камеры или щита, если на вас выбежал враг.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Ручной выход из дрона (Advanced Drone)",
+        "key_hint": "Controls → Drone Deployment = Advanced",
+        "command": "",
+        "description": "После броска дрона вы остаётесь с оружием в руках — можно байтить соперника на звук дрона.",
+        "tag": "Дроны"
+      },
+      {
+        "title": "Быстрый жёлтый пинг (Ping 2.0)",
+        "key_hint": "Z / Mouse4",
+        "command": "",
+        "description": "Мгновенная тихая метка без оповещения врага (в отличие от красного скана камерой).",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Ближний бой (Melee) на боковую кнопку мыши",
+        "key_hint": "Mouse4 / V",
+        "command": "",
+        "description": "Удобно быстро пробивать дырки в баррикадах и контрить щитовиков в упор.",
+        "tag": "Бой"
+      },
+      {
+        "title": "Приседание на C и Лёжа на Left Ctrl",
+        "key_hint": "C (Присед) · Left Ctrl (Лёжа)",
+        "command": "",
+        "description": "Удобное разделение стоек без случайного перехода в положение лёжа.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Основной и доп. гаджет на Mouse5 / G",
+        "key_hint": "Mouse5 / G",
+        "command": "",
+        "description": "Позволяет свободно стрейфить и целиться, пока вы готовите гранату, C4 или флешку.",
+        "tag": "Утилити"
+      },
+      {
+        "title": "Тихий шаг (Walk) на Left Alt",
+        "key_hint": "Left Alt (Hold)",
+        "command": "",
+        "description": "Тихое перемещение без звука шагов при заходе в спину или клатче.",
+        "tag": "Стелс"
+      },
+      {
+        "title": "Разделение клавиш камер и запуска дрона",
+        "key_hint": "5 (Камеры) / 6 (Дрон)",
+        "command": "",
+        "description": "Чёткое разделение запуска нового дрона и просмотра уже установленных камер.",
+        "tag": "Дроны"
+      },
+      {
+        "title": "Сброс дефузера отдельно от взаимодействия",
+        "key_hint": "F (Взаимодействие) · G (Дроп дефузера)",
+        "command": "",
+        "description": "Быстрая передача дефузера тиммейту перед рискованным энтри-фрагом.",
+        "tag": "Тактика"
+      },
+      {
+        "title": "Отмена перезарядки прицеливанием (Advanced Reload)",
+        "key_hint": "Controls → Reload / Aim Cancel",
+        "command": "",
+        "description": "В Siege патрон остаётся в патроннике — вы можете мгновенно прервать перезарядку входом в прицел и добить пушащего врага.",
+        "tag": "Бой"
+      },
+      {
+        "title": "Ночной режим звука (Night Mode)",
+        "key_hint": "Audio → Dynamic Range = Night Mode",
+        "command": "",
+        "description": "Сжимает громкие взрывы и выстрелы, делая тихие шаги, проломы и установку дефузера намного слышнее.",
+        "tag": "Аудио"
+      }
+    ],
+    "graphics_settings": [
+      {
+        "setting": "Качество теней",
+        "value": "Среднее",
+        "impact": "Видимость",
+        "reason": "Среднее — минимальный уровень, при котором видны динамические тени оперативников!"
+      },
+      {
+        "setting": "Детализация объектов (LOD)",
+        "value": "Высокое / Ультра",
+        "impact": "Видимость",
+        "reason": "Дальние пиксельные щели и головы прорисовываются чётко, не исчезая."
+      },
+      {
+        "setting": "Сглаживание (Anti-Aliasing)",
+        "value": "Выкл (или T-AA 100%)",
+        "impact": "Чёткость",
+        "reason": "Отключение даёт максимально резкие края при игре в 4:3 или 16:10."
+      },
+      {
+        "setting": "Затенение, отражения, блики (Lens/Zoom)",
+        "value": "Выкл",
+        "impact": "FPS++",
+        "reason": "Убирает ослепляющие эффекты и повышает FPS."
+      },
+      {
+        "setting": "NVIDIA Reflex",
+        "value": "Вкл + Ускорение",
+        "impact": "Input Lag",
+        "reason": "Снижает задержку при резких фликах на удержании пикселя."
+      }
+    ],
+    "optimization_tips": [
+      "В GameSettings.ini можно выставить MouseSensitivityMultiplierUnit=0.002230 (вместо 0.02) для в 10 раз более тонкой подстройки сенсы.",
+      "В звуке выберите «Ночной режим» (Night Mode) — он выравнивает громкость взрывов и усиливает тихие шаги врагов.",
+      "Используйте соотношение сторон 4:3 или 16:10 с FOV 84–90 — стандарт про-сцены Siege."
+    ]
+  },
+  {
+    "id": "pubg",
+    "tagline": "Реалистичный Battle Royale · Unreal Engine",
+    "banner": "assets/games/pubg.jpg",
+    "accent": "#eab308",
+    "launch_options": "-high -USEALLAVAILABLECORES",
+    "launch_notes": "Приоритет процесса и задействование всех ядер CPU при загрузке карты.",
+    "config_path": "%LOCALAPPDATA%\\TslGame\\Saved\\Config\\WindowsNoEditor",
+    "binds": [
+      {
+        "title": "Разделение Aim и ADS (убрать задержку прицела)",
+        "key_hint": "ПКМ = только ADS (Hold) · Alt/Ctrl = Aim",
+        "command": "",
+        "description": "Главный мастхэв PUBG: отдельный ADS на ПКМ в режиме удержания (Hold) убирает встроенную задержку ~150 мс совмещённого режима и ускоряет быстрые пики.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Разделение «Прыжок» и «Паркур / Карабканье»",
+        "key_hint": "Space (Jump Only) · V / Mouse4 (Vault Only)",
+        "command": "",
+        "description": "Полностью исключает случайный перелаз через окно или забор в перестрелке и позволяет стабильно делать про-запрыжки на препятствия и крыши.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Наклоны Q/E (или инверсия E/Q) в режиме Hold",
+        "key_hint": "Q / E (Hold) или E / Q / Mouse4-5",
+        "command": "",
+        "description": "Удержание даёт мгновенный возврат головы за укрытие. Многие про-игроки меняют Q и E местами (или переносят на мышь), чтобы стрейф A/D не мешал наклону; держите дистанцию от стены и чаще пикайте с правого плеча.",
+        "tag": "Пики"
+      },
+      {
+        "title": "Прямые бинды на каждую гранату (без колеса)",
+        "key_hint": "G (Хаешка) · V/Mouse4 (Смок) · H (Флеш) · T (Молотов)",
+        "command": "",
+        "description": "Отключите неудобное радиальное колесо гранат — мгновенный выбор хаешки и смока в один клик критичен в файтах и спасает нокнутых тиммейтов.",
+        "tag": "Гранаты"
+      },
+      {
+        "title": "Убрать задержку в инвентаре и при луте",
+        "key_hint": "Интерфейс → Персонаж в инвентаре = Выкл",
+        "command": "",
+        "description": "Отключение 3D-рендера модели персонажа в меню Tab (Inventory Character Render = Off) убирает микрофризы при открытии инвентаря и ускоряет быстрый лут.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Слайд (скольжение) для сбивания прицела врага",
+        "key_hint": "Shift + W → короткий спам S",
+        "command": "",
+        "description": "Про-механика перемещения: при беге с зажатым Shift короткие нажатия S запускают скольжение без потери темпа — усложняет попадание снайперам по вам на открытке.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Мгновенная пересадка в авто (Drive-By)",
+        "key_hint": "W+Shift (Водитель) · E (Место 2) · Q (Место 3) · C (Место 4)",
+        "command": "",
+        "description": "Вместо неудобных Ctrl+1..4: позволяет за долю секунды пересесть на пассажирское, дать спрей на ходу и вернуться за руль.",
+        "tag": "Транспорт"
+      },
+      {
+        "title": "Прямые бинды медицины и бустов (хил без Tab)",
+        "key_hint": "7 (Аптечка) · 8 (Бинт) · 9 (Энергетик) · 0 (Обезбол)",
+        "command": "",
+        "description": "Мгновенный запуск хила и бустов без открытия инвентаря (можно повесить на F1–F4) — спасает при перехиле за синей зоной.",
+        "tag": "Хил"
+      },
+      {
+        "title": "Боковой прицел (Canted Sight) под быстрый пуш",
+        "key_hint": "Alt + ПКМ / Mouse5",
+        "command": "",
+        "description": "Молниеносное переключение с оптики 4×/6× на коллиматор при резком сближении без перестановки прицела через Tab.",
+        "tag": "Стрельба"
+      },
+      {
+        "title": "Быстрая 3D-метка врага на компасе (Radio Message)",
+        "key_hint": "Mouse3 / F3",
+        "command": "",
+        "description": "Ставит точную 3D-метку и азимут прямо в точку прицела для всей команды за одно нажатие.",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Приглушение самолёта и мотора (Volume Reducer)",
+        "key_hint": "F7",
+        "command": "",
+        "description": "Встроенный бинд PUBG: мгновенно снижает громкость самолёта, красной зоны и двигателя транспорта.",
+        "tag": "Аудио"
+      },
+      {
+        "title": "Про-звук шагов: Стерео + Эквалайзер + SoundLock",
+        "key_hint": "Windows Стерео · SoundLock · EQ",
+        "command": "",
+        "description": "Выключите 7.1 / Dolby Atmos / Windows Sonic (ломают позиционирование). Поставьте SoundLock для ограничения громких выстрелов и приподнимите средне-высокие частоты шагов в Equalizer APO / FxSound (Clarity 3–5, Ambience 0).",
+        "tag": "Аудио"
+      },
+      {
+        "title": "Автобег и регулировка яркости сетки прицела",
+        "key_hint": "= / CapsLock (Бег) · MWheel (Яркость сетки)",
+        "command": "",
+        "description": "Автобег освобождает руку на долгих ротейтах с открытой картой M, а колёсико быстро подстраивает яркость коллиматора под светлый снег или тёмные комнаты.",
+        "tag": "Движение"
+      }
+    ],
+    "graphics_settings": [
+      {
+        "setting": "Сглаживание (Anti-Aliasing)",
+        "value": "Среднее / Высокое",
+        "impact": "Чёткость",
+        "reason": "Убирает мерцание тонких заборов и проводов на средних дистанциях."
+      },
+      {
+        "setting": "Текстуры",
+        "value": "Среднее / Высокое",
+        "impact": "Видимость",
+        "reason": "Почти не влияет на FPS на современных GPU, но делает врагов заметнее."
+      },
+      {
+        "setting": "Постобработка, Тени, Эффекты, Листва",
+        "value": "Очень низкое",
+        "impact": "FPS++",
+        "reason": "Максимальный FPS и меньше визуального мусора в траве и дыму."
+      },
+      {
+        "setting": "Дальность прорисовки",
+        "value": "Очень низкое / Низкое",
+        "impact": "FPS++",
+        "reason": "Игроки всё равно прорисовываются на одинаковой дистанции до ~1 км!"
+      },
+      {
+        "setting": "Резкость (Sharpen)",
+        "value": "Вкл",
+        "impact": "Видимость",
+        "reason": "Повышает читаемость силуэтов в окнах и за холмами."
+      },
+      {
+        "setting": "DirectX",
+        "value": "DirectX 11 Enhanced",
+        "impact": "FPS++",
+        "reason": "Самый стабильный вариант по 1% Low FPS на большинстве ПК."
+      }
+    ],
+    "optimization_tips": [
+      "Обязательно выключите «Отображение персонажа в инвентаре» (Настройки → Игровой процесс → Интерфейс) — это сразу убирает фризы и задержку при открытии Tab и быстром луте.",
+      "Выключите «Повтор смерти» и «Запись повторов» в игровом процессе — снижает фоновую нагрузку на CPU/диск и убирает микрофризы в файтах.",
+      "Для идеального звука шагов используйте чистый режим Стерео (без 7.1/Dolby), ограничитель громкости SoundLock и лёгкий буст средне-высоких частот в Equalizer APO или FxSound (Ambience = 0).",
+      "В GameUserSettings.ini можно прописать точный LastConvertedMouseSensitivity из нашего Конвертера для 100% совпадения сенсы."
+    ]
+  },
+  {
+    "id": "warzone",
+    "tagline": "Динамичный Battle Royale · IW Engine",
+    "banner": "assets/games/warzone.jpg",
+    "accent": "#22c55e",
+    "launch_options": "",
+    "launch_notes": "Настройки рендеринга и количества потоков CPU задаются в файле options.4.cod24.cst.",
+    "config_path": "%USERPROFILE%\\Documents\\Call of Duty\\players",
+    "binds": [
+      {
+        "title": "Режим «Только подкат» (Slide Only)",
+        "key_hint": "C / Left Ctrl (Slide Only)",
+        "command": "",
+        "description": "Убирает задержку распознавания долгого нажатия (Dive) — слайд-кэнсел срабатывает мгновенно.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Автоматический тактический спринт",
+        "key_hint": "Automatic Tactical Sprint = ON",
+        "command": "",
+        "description": "Снижает нагрузку на мизинец и ускоряет вход в слайд-кэнсел в ближних файтах.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Вставка пластин «Применить все» (Apply All)",
+        "key_hint": "4 (Armor Plate Behavior = Apply All)",
+        "command": "",
+        "description": "Одно нажатие заполняет всю броню; выстрел или прицеливание мгновенно прерывает анимацию.",
+        "tag": "Выживание"
+      },
+      {
+        "title": "Приоритет взаимодействия (Prioritize Interact)",
+        "key_hint": "E / F",
+        "command": "",
+        "description": "Моментальный подбор лута и открытие ящиков одним нажатием без удержания клавиши.",
+        "tag": "Лут"
+      },
+      {
+        "title": "Отдельная кнопка Drop-Shot (Лёжа)",
+        "key_hint": "Left Ctrl / Mouse5",
+        "command": "",
+        "description": "Мгновенный переход в положение лёжа в дуэлях 1v1 без конфликта со слайдом.",
+        "tag": "Бой"
+      },
+      {
+        "title": "Быстрый пинг врага (Live Ping)",
+        "key_hint": "Mouse3 / Left Alt",
+        "command": "",
+        "description": "Подсвечивает цель красным ромбом в дыму и за укрытиями для всей команды.",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Прямой выбор оружия 1 / 2 (без колёсика)",
+        "key_hint": "1 / 2 / Mouse4",
+        "command": "",
+        "description": "Исключает пролистывание мимо нужной пушки во время свапа AR ↔ SMG.",
+        "tag": "Бой"
+      },
+      {
+        "title": "Тактическое и боевое снаряжение под рукой",
+        "key_hint": "Q (Смок/Стан) · G или Mouse5 (Метательный нож/Семтекс)",
+        "command": "",
+        "description": "Мгновенный добив нокнутого метательным ножом или быстрый смок при перебежке.",
+        "tag": "Гранаты"
+      },
+      {
+        "title": "Ближний бой (Melee) на боковую кнопку мыши",
+        "key_hint": "Mouse4 / V",
+        "command": "",
+        "description": "Решает исход драк на пистолетах сразу после высадки.",
+        "tag": "Бой"
+      },
+      {
+        "title": "Отмена перезарядки спринтом (Sprint Cancels Reload)",
+        "key_hint": "Gameplay → Sprint Cancels Reload = ON",
+        "command": "",
+        "description": "Позволяет моментально прервать долгую перезарядку, если на вас выбежал соперник.",
+        "tag": "Стрельба"
+      },
+      {
+        "title": "Быстрая тактическая карта",
+        "key_hint": "Tab / CapsLock",
+        "command": "",
+        "description": "Быстрее тянуться, чем до M — удобно контролировать сужение зоны и БПЛА.",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Omnimovement: пустой Change Stance + раздельный Dive",
+        "key_hint": "C (Slide/Crouch) · Z (Prone/Dive) · Change Stance = Пусто",
+        "command": "",
+        "description": "Обязательно очистите общий Change Stance: это убирает задержку распознавания перед слайд-кэнселом и исключает случайные нырки животом в пол.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Комбо Omnimovement Slide-Cancel (BO6 / Warzone)",
+        "key_hint": "Shift + W → C (Slide) → Space (Jump)",
+        "command": "",
+        "description": "При режиме Slide/Dive = Hybrid или Dedicated мгновенно сбрасывает инерцию подката в любом направлении без потери скорости.",
+        "tag": "Движение"
+      }
+    ],
+    "graphics_settings": [
+      {
+        "setting": "Масштабирование (Upscaling)",
+        "value": "FidelityFX CAS (резкость 75–90)",
+        "impact": "Чёткость",
+        "reason": "Даёт самую чистую и резкую картинку без артефактов движения DLSS/FSR."
+      },
+      {
+        "setting": "Потоковая передача текстур по запросу",
+        "value": "Минимальная",
+        "impact": "Пинг / FPS",
+        "reason": "Не забивает интернет-канал и убирает пакетлосс во время катки."
+      },
+      {
+        "setting": "Тени, отражения, объёмный свет, вода",
+        "value": "Низкое / Выкл",
+        "impact": "FPS++",
+        "reason": "Добавляет +30–45% FPS на больших картах Battle Royale."
+      },
+      {
+        "setting": "Размытие в движении и Зернистость",
+        "value": "Выкл (0)",
+        "impact": "Видимость",
+        "reason": "Обязательно выключить, чтобы видеть врагов при резком развороте."
+      },
+      {
+        "setting": "Поле зрения (FOV) и ADS FOV",
+        "value": "FOV 115–120 · Affected",
+        "impact": "Отдача",
+        "reason": "Режим Affected визуально уменьшает отдачу при стрельбе в прицеле."
+      },
+      {
+        "setting": "NVIDIA Reflex Low Latency",
+        "value": "Вкл + Ускорение",
+        "impact": "Input Lag",
+        "reason": "Снижает инпут-лаг в тяжёлых сценах."
+      }
+    ],
+    "optimization_tips": [
+      "В файле конфигурации players\\options.*.cst проверьте RendererWorkerCount — оптимально равно количеству физических P-ядер CPU (или ядер − 1).",
+      "Поставьте «Целевую шкалу видеопамяти» (VRAM Scale Target) на 70–80%, чтобы избежать утечек VRAM и фризов после 2–3 матчей.",
+      "Включите в звуке микс «Усиление басов в наушниках» (Headphones Bass Boost) и громкость музыки на 0."
+    ]
+  },
+  {
+    "id": "rust",
+    "tagline": "Хардкорное выживание и PvP · Unity",
+    "banner": "assets/games/rust.jpg",
+    "accent": "#ea580c",
+    "launch_options": "-gc.buffer 2048 -high -maxMem=16384",
+    "launch_notes": "Увеличивает буфер сборщика мусора Unity (меньше микрофризов во время рейдов и перестрелок).",
+    "config_path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Rust\\cfg",
+    "binds": [
+      {
+        "title": "Умная консоль F1 (Combatlog + Ping + FPS)",
+        "key_hint": "F1",
+        "command": "input.bind f1 client.consoletoggle; console.clear; combatlog; client.ping; client.fps",
+        "description": "При нажатии F1 очищает старый спам и сразу выводит свежий combatlog, пинг и FPS.",
+        "tag": "Обзор и Инфа"
+      },
+      {
+        "title": "Hover Loot (быстрый лут наведением)",
+        "key_hint": "Mouse4",
+        "command": "input.bind mouse4 +buttons.hoverloot",
+        "description": "Молниеносно перекидывает предметы из ящиков и тел простым наведением курсора — мастхэв для PvP.",
+        "tag": "Лут и Фарм"
+      },
+      {
+        "title": "Бинокль (Зум FOV 70 + скрытие HUD)",
+        "key_hint": "Mouse3 (Удержание)",
+        "command": "input.bind mouse3 +graphics.fov 90; +graphics.hud 1; graphics.fov 70; graphics.hud 0",
+        "description": "При удержании приближает картинку (FOV 70) и прячет интерфейс для чистого обзора горизонта; при отпускании возвращает FOV 90 и HUD.",
+        "tag": "Обзор и Инфа"
+      },
+      {
+        "title": "Радиус курсора MIN / DEFAULT / MAX",
+        "key_hint": "L (Цикл)",
+        "command": "input.bind l ~meta.exec \"client.lookatradius 0\" \"chat.add 0 0 MIN\"; meta.exec \"client.lookatradius 0.2\" \"chat.add 0 0 DEFAULT\"; meta.exec \"client.lookatradius 10\" \"chat.add 0 0 MAX\"",
+        "description": "Циклически переключает радиус наведения курсора с уведомлением в чат: MIN — лут и апгрейд сквозь узкие щели, MAX — быстрая застройка и сундуки.",
+        "tag": "Обзор и Инфа"
+      },
+      {
+        "title": "Быстрый крафт бинта (с подсказкой в чат)",
+        "key_hint": "H",
+        "command": "input.bind h craft.add -2072273936 1; chat.add 0 0 \"+бинт\"",
+        "description": "Ставит бинт на крафт одной кнопкой прямо в перестрелке и пишет подтверждение в локальный чат.",
+        "tag": "Крафт"
+      },
+      {
+        "title": "Быстрый крафт мед. шприца (с подсказкой в чат)",
+        "key_hint": "B",
+        "command": "input.bind b craft.add 1079279582 1; chat.add 0 0 \"+шприц\"",
+        "description": "Мгновенно запускает крафт медицинского шприца без открытия меню крафта.",
+        "tag": "Крафт"
+      },
+      {
+        "title": "Крафт-сейв ресурсов (шкаф + баррикады + двери)",
+        "key_hint": "0",
+        "command": "input.bind 0 craft.add -97956382 1; craft.add 15388698 2; craft.add 1390353317 5",
+        "description": "Прячет дерево (1 шкаф), камень (2 каменные баррикады) и металл (5 двойных мет. дверей) в очередь крафта, освобождая слоты инвентаря.",
+        "tag": "Крафт"
+      },
+      {
+        "title": "Безопасный суицид (Kill)",
+        "key_hint": "LeftShift + Delete",
+        "command": "input.bind [leftshift+delete] kill",
+        "description": "Срабатывает только при зажатии двух клавиш — исключает случайное нажатие Kill в бою.",
+        "tag": "Утилити"
+      },
+      {
+        "title": "Мгновенный респаун на конкретный спальник",
+        "key_hint": "LeftCtrl + Delete",
+        "command": "input.bind [leftcontrol+delete] kill; respawn_sleepingbag ID",
+        "description": "Убивает персонажа и сразу возрождает на нужном спальнике (замените ID на номер вашего спальника из консоли).",
+        "tag": "Утилити"
+      },
+      {
+        "title": "Автобег (Auto-Run)",
+        "key_hint": "X",
+        "command": "input.bind x buttons.forward; buttons.sprint",
+        "description": "Бег вперёд без удержания клавиш. Для остановки нажмите W и Shift.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Автоплавание",
+        "key_hint": "U",
+        "command": "input.bind u buttons.forward; buttons.sprint; buttons.jump",
+        "description": "Автоматически плывёт и держит голову над водой. Для остановки нажмите W, Shift и Пробел.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Автоудар / автофарм",
+        "key_hint": "Z",
+        "command": "input.bind z buttons.attack",
+        "description": "Непрерывная атака для фарма или выбивания софт-сайда стен без зажатия мыши. Останавливается кликом ЛКМ.",
+        "tag": "Лут и Фарм"
+      },
+      {
+        "title": "Автофокус карты на себе",
+        "key_hint": "G",
+        "command": "input.bind g +map; +focusmap",
+        "description": "Открывает карту сразу с центрированием на текущей позиции вашего персонажа.",
+        "tag": "Обзор и Инфа"
+      },
+      {
+        "title": "Пипетка (выбор предмета по прицелу)",
+        "key_hint": "Mouse2 (СКМ)",
+        "command": "input.bind mouse2 inventory.selectitem",
+        "description": "Мгновенно берёт в руки предмет из хотбара, на который вы навели прицел (стройка, ремонт, замок).",
+        "tag": "Лут и Фарм"
+      },
+      {
+        "title": "Быстрый сброс стака предметов",
+        "key_hint": "N",
+        "command": "input.bind n +buttons.dropitemstack",
+        "description": "Сбрасывает наведённый предмет/стак на землю одной кнопкой без перетаскивания мышью.",
+        "tag": "Лут и Фарм"
+      },
+      {
+        "title": "Сброс рюкзака одной кнопкой",
+        "key_hint": "J (Короткое удержание)",
+        "command": "input.bind j +buttons.backpack",
+        "description": "Быстро скидывает надетый рюкзак на землю (нужно чуть подержать клавишу).",
+        "tag": "Лут и Фарм"
+      },
+      {
+        "title": "Автофонарик при прицеливании (ПКМ)",
+        "key_hint": "ПКМ (Mouse1)",
+        "command": "input.bind mouse1 +lighttoggle; +buttons.attack2",
+        "description": "Включает фонарик/лазер ровно в момент прицеливания и гасит при отпускании ПКМ — не демаскирует вас ночью.",
+        "tag": "PvP"
+      },
+      {
+        "title": "Автолазер при стрельбе (ЛКМ)",
+        "key_hint": "ЛКМ (Mouse0)",
+        "command": "input.bind mouse0 +lighttoggle; +buttons.attack",
+        "description": "Включает подствольный лазер только во время выстрелов, сохраняя скрытность в темноте.",
+        "tag": "PvP"
+      },
+      {
+        "title": "Скрытие рисунков на табличках в прицеле (ПКМ)",
+        "key_hint": "ПКМ (Mouse1 · альт.)",
+        "command": "input.bind mouse1 +attack2; +meta.if_true \"global.censorsigns 1\"; +meta.if_false \"global.censorsigns 0\"",
+        "description": "Убирает картинки с табличек при прицеливании — помогает замечать врагов за табличками (альтернатива автофонарику на ПКМ).",
+        "tag": "PvP"
+      },
+      {
+        "title": "Буст голосового чата (приглушить игру)",
+        "key_hint": "K (Переключатель)",
+        "command": "input.bind k ~meta.exec \"audio.game 0.1\" \"audio.voices 5\"; meta.exec \"audio.game 1\" \"audio.voices 1\"",
+        "description": "Глушит звуки игры до 0.1 и усиливает голоса игроков в 5 раз; повторное нажатие возвращает обычную громкость (подставьте свои значения вместо 1).",
+        "tag": "Аудио и Чат"
+      },
+      {
+        "title": "Вкл / выкл всех звуков игры (Mute)",
+        "key_hint": "M (Переключатель)",
+        "command": "input.bind m ~meta.exec \"audio.master 0\"; meta.exec \"audio.master 1\"",
+        "description": "Мгновенно отключает и возвращает весь звук игры — удобно при перелёте на коптере, рейде или на паузе.",
+        "tag": "Аудио и Чат"
+      },
+      {
+        "title": "Скрыть / вернуть текстовый чат",
+        "key_hint": "O (Переключатель)",
+        "command": "input.bind o ~meta.exec \"chat.clear\" \"chat.enabled False\"; meta.exec \"chat.enabled True\"",
+        "description": "Очищает и полностью скрывает чат одной клавишей — убирает спам и отвлекающий шум в клатче.",
+        "tag": "Аудио и Чат"
+      },
+      {
+        "title": "Глубокая очистка оперативной памяти и декалей",
+        "key_hint": "F6",
+        "command": "input.bind f6 gc.collect; pool.clear_assets; pool.clear_memory; pool.clear_prefabs; decal.clear",
+        "description": "Сбрасывает накопившийся кэш ассетов, префабов и декалей при просадках FPS и фризах после долгой игры.",
+        "tag": "Утилити"
+      },
+      {
+        "title": "Серверный хитмаркер (без ложных попаданий)",
+        "key_hint": "Консоль F1",
+        "command": "hitnotify.notification_level 2",
+        "description": "Хитмаркер и звук попадания срабатывают только после подтверждения урона сервером — вы сразу видите реальные хиты без «инвалидов».",
+        "tag": "PvP"
+      },
+      {
+        "title": "Убрать обломки стен и снизить тряску от взрывов",
+        "key_hint": "Консоль F1",
+        "command": "effects.maxgibdist 0; client.clampscreenshake 1",
+        "description": "Полностью убирает обломки при разрушении построек и заметно уменьшает тряску камеры от C4 и ракет во время рейдов.",
+        "tag": "PvP"
+      },
+      {
+        "title": "Автоприсед при прыжках в окна и на выступы",
+        "key_hint": "Консоль F1",
+        "command": "input.autocrouch 1",
+        "description": "Персонаж автоматически поджимает ноги, когда это нужно для запрыгивания в окно или на препятствие.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Убрать задержки быстрого крафта и удаления спальников",
+        "key_hint": "Консоль F1",
+        "command": "inventory.quickcraftdelay 0; client.bag_unclaim_duration 0",
+        "description": "Делает меню быстрого крафта моментальным и убирает таймер ожидания при удалении спальников с карты.",
+        "tag": "Крафт"
+      },
+      {
+        "title": "Отключить стробоскопы и тяжёлые эффекты (FPS+)",
+        "key_hint": "Консоль F1",
+        "command": "strobelight.forceoff 1; sss.enabled 0; legs.enablelegs 0; player.footik 0",
+        "description": "Выключает стробоскопы-ловушки, рассеивание света на персонажах (SSS), ноги от первого лица и деформацию ног по рельефу.",
+        "tag": "Утилити"
+      },
+      {
+        "title": "Фиксация размера рук при FOV 90 + быстрый возврат Alt",
+        "key_hint": "Консоль F1",
+        "command": "graphics.vm_fov_scale 0; client.headlerp 100",
+        "description": "Оружие не отдаляется при высоком FOV, а камера мгновенно возвращается вперёд после отпускания Alt (для левой руки добавьте graphics.vm_horizontal_flip 1).",
+        "tag": "Обзор и Инфа"
+      },
+      {
+        "title": "Удалить / очистить бинд с клавиши",
+        "key_hint": "Консоль F1",
+        "command": "input.bind f9 \"\"",
+        "description": "Полностью снимает бинд с клавиши: замените f9 на нужную кнопку и затем сохраните конфиг командой global.writecfg.",
+        "tag": "Утилити"
+      },
+      {
+        "title": "Сохранить все бинды и команды навсегда",
+        "key_hint": "Консоль F1 · Обязательно",
+        "command": "global.writecfg",
+        "description": "Обязательно введите после настройки биндов, чтобы они записались в client.cfg и keys.cfg и не сбросились после перезапуска игры.",
+        "tag": "Утилити"
+      }
+    ],
+    "graphics_settings": [
+      {
+        "setting": "Качество графики (Graphics Quality)",
+        "value": "2 – 3 (Киберспорт)",
+        "impact": "FPS++",
+        "reason": "Оптимальный баланс прорисовки и стабильного FPS у крупных баз."
+      },
+      {
+        "setting": "Каскады теней и Макс. количество огней",
+        "value": "No Cascades / 0",
+        "impact": "FPS++",
+        "reason": "Сильнее всего разгружает CPU/GPU во время ночных рейдов."
+      },
+      {
+        "setting": "Дальность прорисовки (Draw Distance)",
+        "value": "1500 – 2500",
+        "impact": "Видимость",
+        "reason": "Игроки и вертолёты видны на дистанции без лишней нагрузки на процессор."
+      },
+      {
+        "setting": "Качество деревьев и Сетки (Tree Quality / Max Tree Meshes)",
+        "value": "0 – 50 / 10",
+        "impact": "FPS++",
+        "reason": "Резко повышает FPS в густых лесах."
+      },
+      {
+        "setting": "Сглаживание (Anti-Aliasing)",
+        "value": "TSSAA / Off",
+        "impact": "Чёткость",
+        "reason": "Убирает мерцание листвы, либо Выкл для максимума резкости."
+      },
+      {
+        "setting": "NVIDIA Reflex",
+        "value": "On + Boost",
+        "impact": "Input Lag",
+        "reason": "Снижает общую системную задержку вывода кадров и отклика мыши."
+      }
+    ],
+    "optimization_tips": [
+      "В консоли введите gc.buffer 2048 (при 16 ГБ ОЗУ) или 4096 (при 32 ГБ ОЗУ) — это убирает 1-секундные фризы сборки мусора.",
+      "Обязательно установите Rust на NVMe SSD и проверьте, чтобы было минимум 16–32 ГБ RAM — игра сильно зависит от памяти.",
+      "Отключите «Depth of Field», «Motion Blur» и «Vignette» в эффектах изображения для чистой видимости на дальних дистанциях."
+    ]
+  },
+  {
+    "id": "tarkov",
+    "tagline": "Хардкорный Extraction-шутер · Unity",
+    "banner": "assets/games/tarkov.jpg",
+    "accent": "#84cc16",
+    "launch_options": "",
+    "launch_notes": "Запускается через BSG Launcher; в лаунчере полезно периодически нажимать «Очистить кэш».",
+    "config_path": "%APPDATA%\\Battlestate Games\\Escape from Tarkov\\Settings",
+    "binds": [
+      {
+        "title": "Задержка дыхания на отпускание ПКМ",
+        "key_hint": "ПКМ (Press: Aim · Release: Hold Breath)",
+        "command": "",
+        "description": "Прицеливание на нажатие и автоматическая задержка дыхания при отпускании — прицел сразу стабилен.",
+        "tag": "Стрельба"
+      },
+      {
+        "title": "Осмотр + Устранение клина одной кнопкой",
+        "key_hint": "L (Press: Inspect · Release: Fix Malfunction)",
+        "command": "",
+        "description": "Зажмите L на секунду — ЧВК осмотрит заклинившее оружие, а при отпускании сразу устранит неисправность.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Комбо-хил: Гемостатик + Аптечка на одну клавишу",
+        "key_hint": "4 (Press: Тяж. кров. · Release: Аптечка)",
+        "command": "",
+        "description": "Сначала автоматически убирает тяжёлое кровотечение, а если его нет — сразу лечит аптечкой.",
+        "tag": "Медицина"
+      },
+      {
+        "title": "Мгновенный сброс рюкзака перед боем",
+        "key_hint": "Z (Press)",
+        "command": "",
+        "description": "Убирает перегруз и возвращает скорость перед пушем противника.",
+        "tag": "PvP"
+      },
+      {
+        "title": "Быстрый выброс предмета (Discard) рядом с рукой",
+        "key_hint": "Ctrl + ПКМ или U",
+        "command": "",
+        "description": "Вместо далёкой Delete — моментально скидывает лишний лут в инвентаре и при страховом сбросе.",
+        "tag": "Лут"
+      },
+      {
+        "title": "Наклоны на боковые кнопки мыши (или Q/E Hold)",
+        "key_hint": "Mouse4 / Mouse5 (Hold)",
+        "command": "",
+        "description": "Освобождает пальцы A и D для идеального контр-стрейфа при пике из-за угла.",
+        "tag": "Пики"
+      },
+      {
+        "title": "Смена кратности прицела на мышь / Alt+ПКМ",
+        "key_hint": "Mouse5 / Alt + ПКМ",
+        "command": "",
+        "description": "Молниеносное переключение 1x ↔ 6x на Vudu / Razor / Valday без снятия рук с WASD.",
+        "tag": "Стрельба"
+      },
+      {
+        "title": "Плавный зум (Smooth Zoom) на LPVO-прицелах",
+        "key_hint": "Left Alt + MWheelUp / Down",
+        "command": "",
+        "description": "Точная подстройка кратности прицела под конкретную дистанцию.",
+        "tag": "Стрельба"
+      },
+      {
+        "title": "Переключение коллиматора / верхнего прицела",
+        "key_hint": "Ctrl + ПКМ",
+        "command": "",
+        "description": "Мгновенный переход между оптикой и резервным коллиматором на 45°.",
+        "tag": "Стрельба"
+      },
+      {
+        "title": "Включение фонарика / ЛЦУ на удобную кнопку",
+        "key_hint": "T / Mouse4",
+        "command": "",
+        "description": "Быстрое управление фонарём и ЛЦУ при зачистке комнат и стрельбе от бедра.",
+        "tag": "Бой"
+      },
+      {
+        "title": "Перезарядка без задержки (убрать двойное R)",
+        "key_hint": "R (Press) · Alt+T (Проверка)",
+        "command": "",
+        "description": "Отвяжите двойное нажатие R (быстрый сброс магазина), чтобы обычная перезарядка начиналась без задержки 300 мс.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Плавная высота приседа и скорость шага",
+        "key_hint": "C + MWheel / MWheel",
+        "command": "",
+        "description": "Позволяет точно подгонять высоту головы под щели и укрытия.",
+        "tag": "Стелс"
+      },
+      {
+        "title": "Смена плеча (Shoulder Swap) на боковую кнопку мыши",
+        "key_hint": "Mouse4 / Mouse5",
+        "command": "",
+        "description": "Мастхэв для левосторонних пиков: мгновенно перекидывает оружие на левое плечо без открытия всего корпуса под пули.",
+        "tag": "Пики"
+      },
+      {
+        "title": "Отдельный бинд паркура / перелаза (Vaulting)",
+        "key_hint": "V (Continuous) / Mouse5",
+        "command": "",
+        "description": "Отвязывает перелаз от пробела, чтобы ЧВК не начинал карабкаться на препятствие во время прыжка в бою (нож перенесите на Ctrl+4).",
+        "tag": "Обязательно"
+      }
+    ],
+    "graphics_settings": [
+      {
+        "setting": "Качество текстур",
+        "value": "Среднее / Высокое (или Низкое для 6 ГБ VRAM)",
+        "impact": "FPS++",
+        "reason": "На Улицах Таркова высокие текстуры забивают 8 ГБ видеопамяти и вызывают фризы."
+      },
+      {
+        "setting": "Качество теней",
+        "value": "Низкое",
+        "impact": "FPS++",
+        "reason": "Сильно экономит ресурсы CPU/GPU и делает тёмные помещения светлее."
+      },
+      {
+        "setting": "Дальность видимости (Overall Visibility)",
+        "value": "1000 – 1500",
+        "impact": "FPS++",
+        "reason": "Большие значения сильно просаживают процессор на открытых локациях."
+      },
+      {
+        "setting": "Сглаживание",
+        "value": "TAA High / DLSS Quality",
+        "impact": "Чёткость",
+        "reason": "Убирает сильное мерцание кустов и решёток."
+      },
+      {
+        "setting": "HBAO, SSR, Z-Blur, Хроматические аберрации, Шум",
+        "value": "Выкл",
+        "impact": "Видимость",
+        "reason": "Очищает картинку и даёт +15–25% FPS."
+      },
+      {
+        "setting": "NVIDIA Reflex Low Latency",
+        "value": "On + Boost",
+        "impact": "Input Lag",
+        "reason": "Снижает инпут-лаг в тяжёлых CPU-сценах."
+      }
+    ],
+    "optimization_tips": [
+      "Включите в настройках игры «Использовать только физические ядра» (Use only physical cores = Вкл) и «Автоочистка ОЗУ» (Automatic RAM Cleaner).",
+      "Включите отдельный режим «Режим низкого разрешения текстур для Улиц Таркова» — спасает от вылетов и просадок на Streets of Tarkov.",
+      "Настройте PostFX (повышенная чёткость Luma Sharpen и яркость), чтобы уверенно видеть ЧВК в тёмных углах Развязки и Резерва."
+    ]
+  },
+  {
+    "id": "marvel_rivals",
+    "tagline": "Геройский 6v6 шутер · Unreal Engine 5",
+    "banner": "assets/games/marvel_rivals.jpg",
+    "accent": "#e11d48",
+    "launch_options": "",
+    "launch_notes": "Настройки рендеринга и масштабирования UE5 хранятся в GameUserSettings.ini.",
+    "config_path": "%LOCALAPPDATA%\\Marvel\\Saved\\Config\\Windows",
+    "binds": [
+      {
+        "title": "Ближний бой (Melee) на боковую кнопку мыши",
+        "key_hint": "Mouse4 / V",
+        "command": "",
+        "description": "Критично для комбо-канселов и добивания на Magik, Spider-Man, Doctor Strange, Psylocke и Black Panther.",
+        "tag": "Комбо"
+      },
+      {
+        "title": "Отключение Easy Swing (Spider-Man / Venom)",
+        "key_hint": "Hero Settings → Automatic Swing = OFF",
+        "command": "",
+        "description": "Даёт ручной выбор точки зацепа паутины для точных влётов и спасения на лоу-HP.",
+        "tag": "Герои"
+      },
+      {
+        "title": "Быстрый пинг врага / фланкера",
+        "key_hint": "Mouse3 / G",
+        "command": "",
+        "description": "Мгновенно подсвечивает вражеских дайверов для всей команды.",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Отдельная клавиша «Нужно лечение»",
+        "key_hint": "X",
+        "command": "",
+        "description": "Быстрый сигнал саппортам без открытия колеса коммуникации.",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Team-Up способность на удобную клавишу",
+        "key_hint": "C / Mouse5",
+        "command": "",
+        "description": "Дополнительный командный скилл всегда под большим пальцем в файте.",
+        "tag": "Способности"
+      },
+      {
+        "title": "Снижение высоты полёта на Left Ctrl",
+        "key_hint": "Left Ctrl (Hold)",
+        "command": "",
+        "description": "Удобный вертикальный контроль за Iron Man, Storm, Human Torch и Star-Lord.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Прыжок на колёсико вниз + Пробел",
+        "key_hint": "MWheelDown",
+        "command": "",
+        "description": "Упрощает прыжки с сохранением импульса (bunnyhop) после рывков и паутины.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Индивидуальные профили биндов и сенсы героев",
+        "key_hint": "Settings → Combat → Hero Dropdown",
+        "command": "",
+        "description": "Повысьте сенсу на ближних героях и оставьте точную на хитсканах (Hela, Hawkeye, Punisher).",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Показ полосок здоровья союзников для всех ролей",
+        "key_hint": "Combat → Allied Health Bars = ON",
+        "command": "",
+        "description": "Позволяет танкам и DPS вовремя прикрывать раненых саппортов.",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Удержание бега по стенам (Hold to Wall Crawl)",
+        "key_hint": "Hero Settings (Spider-Man / Rocket / Jeff)",
+        "command": "",
+        "description": "Исключает случайное прилипание к стене при попытке уйти из-под огня.",
+        "tag": "Герои"
+      },
+      {
+        "title": "Звуковые сигналы смерти союзников и врагов",
+        "key_hint": "Audio → Play Sound When Ally / Enemy KOd = ON",
+        "command": "",
+        "description": "Мгновенно слышите каждый фраг и потерю в команде на слух — не нужно отводить взгляд от прицела на киллфид.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Сетевая телеметрия и счётчик FPS",
+        "key_hint": "Display → Show FPS & Network Stats = ON",
+        "command": "",
+        "description": "Позволяет вовремя замечать просадки кадров и потери пакетов в тяжёлых тимфайтах.",
+        "tag": "Инфа"
+      }
+    ],
+    "graphics_settings": [
+      {
+        "setting": "Глобальное освещение (Global Illumination / Lumen)",
+        "value": "SSGI Low / Off",
+        "impact": "FPS++",
+        "reason": "Lumen в UE5 съедает до 35% FPS — отключение даёт самый большой прирост кадров."
+      },
+      {
+        "setting": "Качество отражений",
+        "value": "Выкл (Off)",
+        "impact": "FPS++",
+        "reason": "Убирает просадки на картах с зеркальными полами и водой."
+      },
+      {
+        "setting": "Тени, Эффекты, Листва, Постобработка",
+        "value": "Низкое",
+        "impact": "FPS++",
+        "reason": "Держит стабильный FPS при 6+ ультимейтах на точке одновременно."
+      },
+      {
+        "setting": "Масштабирование (DLSS / FSR / XeSS)",
+        "value": "DLSS Performance / Quality или TAAU",
+        "impact": "FPS++",
+        "reason": "UE5 требует апскейлер для стабильных 144–240 FPS."
+      },
+      {
+        "setting": "NVIDIA Reflex Low Latency",
+        "value": "On + Boost",
+        "impact": "Input Lag",
+        "reason": "Убирает вязкость мыши при высокой нагрузке на GPU."
+      }
+    ],
+    "optimization_tips": [
+      "Включите в настройках игры отображение полосок здоровья союзников (Allied Health Bars = Вкл) даже на DPS — это даёт понимание темпа файта.",
+      "Выключите Frame Generation в рейтинговых матчах — генерация кадров добавляет ощутимую задержку ввода.",
+      "Поставьте лимит FPS чуть ниже вашего стабильного максимума, чтобы видеокарта не упиралась в 99% нагрузки."
+    ]
+  },
+  {
+    "id": "the_finals",
+    "tagline": "Разрушаемый арена-шутер · Unreal Engine 5",
+    "banner": "assets/games/the_finals.jpg",
+    "accent": "#d946ef",
+    "launch_options": "-dx12",
+    "launch_notes": "DX12 работает стабильнее и поддерживает NVIDIA Reflex + DLSS в THE FINALS.",
+    "config_path": "%LOCALAPPDATA%\\Discovery\\Saved\\Config\\WindowsClient",
+    "binds": [
+      {
+        "title": "Прямой выбор гаджетов (отключить колесо)",
+        "key_hint": "2 / 3 / 4 или Mouse4 / Mouse5",
+        "command": "",
+        "description": "Отключите Equipment Wheel — дефибриллятор, джамппад, RPG и гранаты достаются моментально.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Ближний бой (Quick Melee) на боковую кнопку мыши",
+        "key_hint": "Mouse4 / F",
+        "command": "",
+        "description": "Наносит 40 мгновенного урона — идеально для добивания Light-игроков без перезарядки.",
+        "tag": "Бой"
+      },
+      {
+        "title": "Удержание приседания (Hold Crouch) для Slide-Jump",
+        "key_hint": "Left Ctrl (Hold)",
+        "command": "",
+        "description": "Позволяет разгоняться по лестницам/склонам и прыгать с джамппадов с максимальной инерцией.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Прыжок на колёсико вниз + Пробел",
+        "key_hint": "MWheelDown",
+        "command": "",
+        "description": "Упрощает супер-прыжки с батутов и распрыжку на классе Light.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Специализация на Q / Mouse5",
+        "key_hint": "Q / Mouse5",
+        "command": "",
+        "description": "Мгновенный рывок (Evasive Dash), крюк, хил-луч или купол щита без потери контроля WASD.",
+        "tag": "Способности"
+      },
+      {
+        "title": "Быстрый пинг врага / цели",
+        "key_hint": "Mouse3 / G",
+        "command": "",
+        "description": "Подсветка врагов, пытающихся украсть кэшаут через дым или газ.",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Подбор и бросок бочек / статуэток на E",
+        "key_hint": "E (Interact)",
+        "command": "",
+        "description": "Быстрый перехват статуэтки тиммейта и бросок красных/газовых канистр в кэшаут.",
+        "tag": "Утилити"
+      },
+      {
+        "title": "Автоматический спринт (Auto Sprint)",
+        "key_hint": "Gameplay → Auto Sprint = ON",
+        "command": "",
+        "description": "Освобождает Shift под специализацию или приседание в очень динамичных файтах.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Прямой возврат к основному оружию",
+        "key_hint": "1",
+        "command": "",
+        "description": "Мгновенный выход из гаджета или хил-луча обратно на пушку.",
+        "tag": "Бой"
+      },
+      {
+        "title": "Быстрая отмена взаимодействия",
+        "key_hint": "Hold to Interact",
+        "command": "",
+        "description": "Позволяет моментально отпустить кэшаут и отстреляться, если враг пушит.",
+        "tag": "Тактика"
+      },
+      {
+        "title": "Вынос ключевых гаджетов на мышь / Q / F",
+        "key_hint": "Mouse4 / Mouse5 / Q / F (и Directional на геймпаде)",
+        "command": "",
+        "description": "На ПК повесьте дефибриллятор, C4 или сонар на боковые кнопки мыши (на геймпаде обязательно включите Preset → Directional Equipping вместо колеса).",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Взаимодействие/ревайв без потери обзора",
+        "key_hint": "E / MWheelUp (Interact)",
+        "command": "",
+        "description": "Позволяет свободно крутить камерой на 360° и контролить подходы врагов во время кражи кэшаута или поднятия тиммейта.",
+        "tag": "Тактика"
+      }
+    ],
+    "graphics_settings": [
+      {
+        "setting": "NVIDIA RTX Global Illumination",
+        "value": "Static (Статическое)",
+        "impact": "FPS++",
+        "reason": "Динамический RTGI на разрушаемых зданиях снижает FPS на 30–50%!"
+      },
+      {
+        "setting": "Тени, Эффекты, Постобработка, Листва",
+        "value": "Низкое",
+        "impact": "FPS++",
+        "reason": "Стабильный фреймтайм, когда вокруг рушится целое здание."
+      },
+      {
+        "setting": "Дальность прорисовки",
+        "value": "Среднее / Высокое",
+        "impact": "Видимость",
+        "reason": "Чёткая прорисовка врагов на крышах и мостах."
+      },
+      {
+        "setting": "Сглаживание и апскейл",
+        "value": "TAAU (85–100%) или DLSS Quality",
+        "impact": "Чёткость",
+        "reason": "Баланс резкости и высокого FPS на UE5."
+      },
+      {
+        "setting": "NVIDIA Reflex Low Latency",
+        "value": "On + Boost",
+        "impact": "Input Lag",
+        "reason": "Снижает системную задержку рендера и отклика мыши."
+      }
+    ],
+    "optimization_tips": [
+      "Поставьте «NVIDIA RTX Global Illumination» обязательно на Static — это главная настройка FPS в THE FINALS.",
+      "Выставьте FOV 95–100° и отключите Motion Blur и Lens Distortion для чистого трекинга быстрых целей.",
+      "В разделе Gameplay отключите «Equipment Wheel» и включите «Directional Equipping» / прямые бинды гаджетов."
+    ]
+  },
+  {
+    "id": "deadlock",
+    "tagline": "MOBA-шутер 6v6 · Source 2 (Valve)",
+    "banner": "assets/games/deadlock.jpg",
+    "accent": "#a855f7",
+    "launch_options": "-novid -high",
+    "launch_notes": "Стандартные параметры Source 2 для быстрого запуска и приоритета процесса.",
+    "config_path": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Deadlock\\game\\citadel\\cfg",
+    "binds": [
+      {
+        "title": "Быстрое применение (Quick Cast) на скиллы и предметы",
+        "key_hint": "Keybinds → Quick Cast",
+        "command": "",
+        "description": "Способности и активные предметы срабатывают сразу по нажатию без лишнего подтверждения ЛКМ.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Dash-Jump (рывок-прыжок в тайминг)",
+        "key_hint": "Shift → Space",
+        "command": "",
+        "description": "Нажатие Space в синюю зону индикатора рывка даёт двойную дистанцию за 1 стамину.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Парирование (Parry) и Ближний бой на мышь",
+        "key_hint": "F (Parry) · Mouse4 (Melee)",
+        "command": "",
+        "description": "Молниеносная реакция на Heavy Melee оглушает врага и решает исход дуэли на линии.",
+        "tag": "Бой"
+      },
+      {
+        "title": "4 слота активных предметов рядом с WASD",
+        "key_hint": "Z / X / C / V (или Mouse5)",
+        "command": "",
+        "description": "Удобный быстрый доступ к Warp Stone, Fleetfoot, Ethereal Shift, Knockdown и Debuff Remover.",
+        "tag": "Предметы"
+      },
+      {
+        "title": "Приседание / Слайд на Left Ctrl",
+        "key_hint": "Left Ctrl (Hold)",
+        "command": "",
+        "description": "Скольжение по лестницам и склонам даёт бесконечные патроны во время слайда.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Быстрая прокачка способностей в бою",
+        "key_hint": "Alt + 1 / 2 / 3 / 4",
+        "command": "",
+        "description": "Позволяет прокачать ультимейт или ключевой апгрейд скилла прямо во время перестрелки.",
+        "tag": "Способности"
+      },
+      {
+        "title": "Применение скилла на себя (Self-Cast)",
+        "key_hint": "Alt + Скилл / Mouse3",
+        "command": "",
+        "description": "Мгновенный самохил, бафф или щит без наведения курсора на своего героя.",
+        "tag": "Способности"
+      },
+      {
+        "title": "Отмена способности (Cancel Ability)",
+        "key_hint": "Space / ПКМ",
+        "command": "",
+        "description": "Позволяет вовремя прервать канал ультимейта или полёт и уйти в укрытие.",
+        "tag": "Способности"
+      },
+      {
+        "title": "Быстрый пинг врага / вызова помощи",
+        "key_hint": "Mouse3 / G",
+        "command": "",
+        "description": "Мгновенная метка ганка, урны или мид-босса на миникарте.",
+        "tag": "Инфа"
+      },
+      {
+        "title": "Ускорение зиплайна (Zipline Boost)",
+        "key_hint": "Shift на зиплайне",
+        "command": "",
+        "description": "Быстрый возврат на линию или защита покровителя в критический момент.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Скиллы на Q / E / F и активные предметы на мышь",
+        "key_hint": "Q / E / F (Скиллы) · Mouse4 / Mouse5 (Активки)",
+        "command": "",
+        "description": "Убирает тяжёлые растяжки до 1–4 и Z/X/C/V — позволяет мгновенно прожимать Metal Skin, Ethereal Shift и Unstoppable не снимая пальцы с WASD.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Консольный принудительный Quick Cast (F7 / autoexec)",
+        "key_hint": "Консоль F7 / autoexec.cfg",
+        "command": "bind Q \"+in_ability1;+attack;-in_ability1;-attack\"",
+        "description": "Гарантированный мгновенный каст скилла без задержки, если сбросился игровой Quick Cast (предварительно очистите клавишу Q в меню настроек).",
+        "tag": "Способности"
+      }
+    ],
+    "graphics_settings": [
+      {
+        "setting": "Рендеринг (API)",
+        "value": "Direct3D 11 (или Vulkan на AMD)",
+        "impact": "FPS++",
+        "reason": "На картах NVIDIA DX11 сейчас даёт наиболее стабильный фреймтайм."
+      },
+      {
+        "setting": "Тени, Эффекты, Отражения, SSAO",
+        "value": "Низкое / Выкл",
+        "impact": "FPS++",
+        "reason": "Избавляет от падений FPS в поздней стадии игры при тимфайтах 6v6."
+      },
+      {
+        "setting": "Масштаб рендера / FSR",
+        "value": "100% Натив (или FSR2 Quality на слабом ПК)",
+        "impact": "Чёткость",
+        "reason": "Обеспечивает чёткое добивание душ (Souls) на линии."
+      },
+      {
+        "setting": "V-Sync",
+        "value": "Выкл",
+        "impact": "Input Lag",
+        "reason": "Критично для ластхита и деная сфер душ."
+      },
+      {
+        "setting": "NVIDIA Reflex",
+        "value": "On + Boost",
+        "impact": "Input Lag",
+        "reason": "Снижает системную задержку вывода кадров и отклика управления."
+      }
+    ],
+    "optimization_tips": [
+      "Включите в настройках «Индикатор тайминга Dash-Jump» — помогает идеально освоить передвижение по карте.",
+      "В Deadlock базовый yaw равен 0.044 (вдвое выше CS2), поэтому используйте наш Конвертер для точного переноса сенсы.",
+      "Включайте отображение FPS/пинга через консоль или встроенный HUD Source 2, чтобы отслеживать просадки в лейтгейме."
+    ]
+  },
+  {
+    "id": "minecraft",
+    "tagline": "Песочница, PvP и Speedrun · Java Edition",
+    "banner": "assets/games/minecraft.jpg",
+    "accent": "#10b981",
+    "launch_options": "-Xmx4G -XX:+UseG1GC",
+    "launch_notes": "JVM-аргументы в лаунчере Minecraft: выделяет 4 ГБ ОЗУ и быстрый сборщик мусора G1GC.",
+    "config_path": "%APPDATA%\\.minecraft",
+    "binds": [
+      {
+        "title": "Постоянный спринт (Toggle Sprint = ON)",
+        "key_hint": "Left Ctrl / R (Toggle)",
+        "command": "",
+        "description": "Обязательно для W-tap, S-tap и стабильных комбо в PvP без усталости мизинца.",
+        "tag": "PvP"
+      },
+      {
+        "title": "Быстрые хоткеи слотов хотбара 5–9",
+        "key_hint": "5: R · 6: F · 7: C · 8: Mouse4 · 9: Mouse5",
+        "command": "",
+        "description": "Мгновенное переключение на эндер-жемчуг, блоки, зелья, кристаллы и тотемы без колёсика.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Смена руки (Swap Offhand) для тотема и щита",
+        "key_hint": "F / Mouse5",
+        "command": "",
+        "description": "Моментальная перекидка тотема бессмертия или щита в левую руку в Crystal/SMP PvP.",
+        "tag": "PvP"
+      },
+      {
+        "title": "Переключение камеры (3-е лицо) рядом с WASD",
+        "key_hint": "V / Left Alt",
+        "command": "",
+        "description": "Быстрый осмотр за спиной и за углами без тянущихся пальцев к F5.",
+        "tag": "Обзор"
+      },
+      {
+        "title": "Приседание (Sneak) для спидбриджинга",
+        "key_hint": "Left Shift (Hold)",
+        "command": "",
+        "description": "Режим Hold позволяет быстро отпускать и нажимать Shift в ритме Ninja / Eagle Bridge.",
+        "tag": "Движение"
+      },
+      {
+        "title": "Зум камеры (Zoom в Optifine / Fabric)",
+        "key_hint": "C / Z",
+        "command": "",
+        "description": "Быстрое приближение для разведки баз и игроков на дальней дистанции.",
+        "tag": "Обзор"
+      },
+      {
+        "title": "Выброс целого стака одной комбинацией",
+        "key_hint": "Ctrl + Q",
+        "command": "",
+        "description": "Молниеносно скидывает стак блоков или ресурсов тиммейту.",
+        "tag": "Инвентарь"
+      },
+      {
+        "title": "Быстрая раскладка хотбара в инвентаре",
+        "key_hint": "Навести на предмет + цифра/хоткей слота",
+        "command": "",
+        "description": "Мгновенно меняет сломанный тотем или пустую ячейку на новый предмет из инвентаря (Hotbar Swapping).",
+        "tag": "PvP"
+      },
+      {
+        "title": "Показ хитбоксов (Show Hitboxes)",
+        "key_hint": "F3 + B",
+        "command": "",
+        "description": "Отображает точные границы хитбоксов игроков, мобов и направление взгляда (разрешено на всех PvP-серверах).",
+        "tag": "PvP"
+      },
+      {
+        "title": "Показ границ чанков (Chunk Borders)",
+        "key_hint": "F3 + G",
+        "command": "",
+        "description": "Незаменимо для поиска кладов, бастионов, крепостей и спидранов.",
+        "tag": "Спидран"
+      },
+      {
+        "title": "Прямой ввод мыши и отключение FOV-эффектов",
+        "key_hint": "Mouse → Raw Input ON · Video → FOV Effects 0%",
+        "command": "",
+        "description": "Убирает искажение угла обзора при спринте и зельях скорости, сохраняя стабильный аим.",
+        "tag": "Обязательно"
+      },
+      {
+        "title": "Перезагрузка чанков и очистка чата на лету",
+        "key_hint": "F3 + A (Чанки) · F3 + D (Очистить чат)",
+        "command": "",
+        "description": "F3+A мгновенно чинит невидимые блоки и графические баги в PvP, а F3+D очищает экран от спама чата.",
+        "tag": "Утилити"
+      },
+      {
+        "title": "Инвентарь на Tab / CapsLock под Crystal PvP",
+        "key_hint": "Tab / CapsLock (Инвентарь) · R / C / X / Mouse4-5",
+        "command": "",
+        "description": "Открытие инвентаря мизинцем без снятия указательного пальца с D — ускоряет ретотем, кристаллы и якоря возрождения.",
+        "tag": "PvP"
+      }
+    ],
+    "graphics_settings": [
+      {
+        "setting": "Графика (Graphics)",
+        "value": "Быстрая (Fast)",
+        "impact": "FPS++",
+        "reason": "Упрощает прозрачность листвы и удваивает FPS на слабых ПК."
+      },
+      {
+        "setting": "Дальность прорисовки (Render Distance)",
+        "value": "8 – 12 чанков (PvP) / 16 (Мощный)",
+        "impact": "FPS++",
+        "reason": "Главный фактор нагрузки на процессор в Minecraft."
+      },
+      {
+        "setting": "Дальность симуляции (Simulation Distance)",
+        "value": "5 – 8 чанков",
+        "impact": "FPS++",
+        "reason": "Разгружает тик-поток процессора от далёких мобов."
+      },
+      {
+        "setting": "Мягкое освещение, Облака, Тени сущностей",
+        "value": "Выкл / Минимум",
+        "impact": "FPS++",
+        "reason": "Стабильный высокий FPS без просадок на серверах с кучей игроков."
+      },
+      {
+        "setting": "Частицы (Particles)",
+        "value": "Уменьшенные (Decreased)",
+        "impact": "Видимость",
+        "reason": "Эффекты зелий и критов не перекрывают экран в бою."
+      },
+      {
+        "setting": "V-Sync и Лимит FPS",
+        "value": "V-Sync Выкл · Unlimited",
+        "impact": "Input Lag",
+        "reason": "Снимает задержку ввода мыши."
+      }
+    ],
+    "optimization_tips": [
+      "Для Java Edition крайне рекомендуется установить Fabric + Sodium + Lithium — это даёт прирост FPS в 3–5 раз по сравнению с ванильным рендерером.",
+      "Включите «Прямой ввод мыши» (Raw Mouse Input = ON) в настройках управления мышью.",
+      "Отключите «Динамическое поле зрения» (FOV Effects = 0%), чтобы при спринте и зельях скорости не сбивался аим."
+    ]
+  }
+]

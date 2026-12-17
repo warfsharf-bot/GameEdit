@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" preserveAspectRatio="xMidYMid slice" fill="none">
+  <defs>
+    <linearGradient id="xbg" x1="0" y1="0" x2="1200" y2="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#071316"/>
+      <stop offset="55%" stop-color="#0b1f24"/>
+      <stop offset="100%" stop-color="#0c1528"/>
+    </linearGradient>
+    <radialGradient id="xglow" cx="920" cy="130" r="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22ff55" stop-opacity="0.32"/>
+      <stop offset="55%" stop-color="#06b6d4" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#071316" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="260" fill="url(#xbg)"/>
+  <rect width="1200" height="260" fill="url(#xglow)"/>
+  <!-- Precision ruler ticks -->
+  <g stroke="#22ff55" stroke-opacity="0.22" stroke-width="1.5">
+    <line x1="520" y1="130" x2="1160" y2="130"/>
+    <line x1="920" y1="14" x2="920" y2="246"/>
+    <path d="M620 122V138M670 125V135M720 120V140M770 125V135M820 120V140M1020 120V140M1070 125V135M1120 122V138"/>
+  </g>
+  <!-- Sniper scope optics -->
+  <g transform="translate(920 130)">
+    <circle r="110" stroke="#06b6d4" stroke-opacity="0.35" stroke-width="2"/>
+    <circle r="78" stroke="#22ff55" stroke-opacity="0.55" stroke-width="2.5" stroke-dasharray="40 16"/>
+    <circle r="44" stroke="#22ff55" stroke-opacity="0.85" stroke-width="2"/>
+    <!-- Crisp tactical crosshair -->
+    <rect x="-32" y="-2.5" width="22" height="5" rx="1" fill="#22ff55"/>
+    <rect x="10" y="-2.5" width="22" height="5" rx="1" fill="#22ff55"/>
+    <rect x="-2.5" y="-32" width="5" height="22" rx="1" fill="#22ff55"/>
+    <rect x="-2.5" y="10" width="5" height="22" rx="1" fill="#22ff55"/>
+    <circle r="3.5" fill="#ffffff"/>
+  </g>
+</svg>

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" preserveAspectRatio="xMidYMid slice" fill="none">
+  <defs>
+    <linearGradient id="cbg" x1="0" y1="0" x2="1200" y2="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#09111f"/>
+      <stop offset="55%" stop-color="#0f1d38"/>
+      <stop offset="100%" stop-color="#171232"/>
+    </linearGradient>
+    <radialGradient id="cglow1" cx="880" cy="120" r="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.38"/>
+      <stop offset="60%" stop-color="#6366f1" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#09111f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cbeam" x1="420" y1="220" x2="1120" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#38bdf8" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#c084fc" stop-opacity="0.2"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="260" fill="url(#cbg)"/>
+  <rect width="1200" height="260" fill="url(#cglow1)"/>
+  <!-- Perspective cyber grid -->
+  <g stroke="#38bdf8" stroke-opacity="0.11" stroke-width="1">
+    <path d="M0 190H1200M0 218H1200M0 245H1200"/>
+    <path d="M520 160L320 260M640 160L520 260M760 160L720 260M880 160L940 260M1000 160L1160 260"/>
+  </g>
+  <!-- Orbital 360 degree calibration rings on right -->
+  <g transform="translate(915 130)">
+    <circle r="118" stroke="#38bdf8" stroke-opacity="0.22" stroke-width="1.5" stroke-dasharray="12 10"/>
+    <circle r="88" stroke="#818cf8" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="50 18"/>
+    <circle r="56" stroke="#38bdf8" stroke-opacity="0.7" stroke-width="2.5"/>
+    <circle r="22" fill="#38bdf8" fill-opacity="0.14" stroke="#7dd3fc" stroke-width="2"/>
+    <circle r="4" fill="#ffffff"/>
+    <path d="M-135 0H-68M68 0H135M0 -135V-68M0 68V135" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="2"/>
+    <path d="M-74 -74L-54 -54M74 -74L54 -54M-74 74L-54 54M74 74L54 54" stroke="#a5b4fc" stroke-opacity="0.5" stroke-width="1.5"/>
+  </g>
+  <!-- Trajectory curves -->
+  <path d="M460 230C620 165 740 155 915 130" stroke="url(#cbeam)" stroke-width="3"/>
+  <path d="M510 245C680 195 790 140 1130 62" stroke="#818cf8" stroke-opacity="0.4" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <!-- Telemetry bars -->
+  <g transform="translate(650 56)" opacity="0.55">
+    <rect x="0" y="0" width="90" height="4" rx="2" fill="#38bdf8"/>
+    <rect x="0" y="12" width="135" height="3" rx="1.5" fill="#818cf8" opacity="0.6"/>
+    <rect x="0" y="22" width="60" height="3" rx="1.5" fill="#38bdf8" opacity="0.4"/>
+  </g>
+</svg>

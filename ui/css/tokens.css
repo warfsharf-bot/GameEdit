@@ -1,0 +1,256 @@
+/* === GameEdit Multi-Theme Design Tokens (6 Curated Esports Themes) === */
+
+:root,
+:root[data-theme="cyber_cyan"] {
+  --bg-app: #070a12;
+  --bg-sidebar: #0a0f1c;
+  --bg-topbar: rgba(9, 13, 24, 0.78);
+  --bg-surface: #111827;
+  --bg-surface-elevated: #172033;
+  --bg-input: #0b1120;
+  --bg-code: #060911;
+  --bg-dropdown: #11192b;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --glass-highlight: rgba(255, 255, 255, 0.06);
+
+  --border-subtle: rgba(148, 163, 184, 0.12);
+  --border-strong: rgba(148, 163, 184, 0.24);
+  --border-accent: rgba(56, 189, 248, 0.45);
+
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --btn-primary-text: #04101c;
+
+  --accent: #38bdf8;
+  --accent-strong: #0284c7;
+  --accent-secondary: #818cf8;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --accent-glow: rgba(56, 189, 248, 0.34);
+  --glow-bg-1: rgba(56, 189, 248, 0.13);
+  --glow-bg-2: rgba(129, 140, 248, 0.11);
+
+  --success: #22c55e;
+  --success-soft: rgba(34, 197, 94, 0.15);
+  --warning: #f59e0b;
+  --warning-soft: rgba(245, 158, 11, 0.15);
+  --danger: #ef4444;
+  --danger-soft: rgba(239, 68, 68, 0.15);
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+
+  --shadow-card: 0 14px 36px rgba(0, 0, 0, 0.38);
+  --shadow-dropdown: 0 22px 48px rgba(0, 0, 0, 0.62);
+
+  --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Code", "Consolas", ui-monospace, monospace;
+}
+
+:root[data-theme="crimson_esports"] {
+  --bg-app: #0d070a;
+  --bg-sidebar: #130a0f;
+  --bg-topbar: rgba(18, 9, 14, 0.8);
+  --bg-surface: #1b1016;
+  --bg-surface-elevated: #25151d;
+  --bg-input: #130b10;
+  --bg-code: #0a0508;
+  --bg-dropdown: #1f1119;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --glass-highlight: rgba(255, 180, 195, 0.07);
+
+  --border-subtle: rgba(244, 63, 94, 0.14);
+  --border-strong: rgba(244, 63, 94, 0.28);
+  --border-accent: rgba(251, 59, 92, 0.55);
+
+  --text-primary: #fff5f7;
+  --text-secondary: #c4a4ae;
+  --text-muted: #8a6a75;
+  --btn-primary-text: #1c050a;
+
+  --accent: #fb3b5c;
+  --accent-strong: #e11d48;
+  --accent-secondary: #f97316;
+  --accent-soft: rgba(251, 59, 92, 0.15);
+  --accent-glow: rgba(251, 59, 92, 0.36);
+  --glow-bg-1: rgba(251, 59, 92, 0.14);
+  --glow-bg-2: rgba(249, 115, 22, 0.1);
+}
+
+:root[data-theme="hyper_violet"] {
+  --bg-app: #080614;
+  --bg-sidebar: #0e0a21;
+  --bg-topbar: rgba(13, 9, 30, 0.8);
+  --bg-surface: #15102c;
+  --bg-surface-elevated: #1e173d;
+  --bg-input: #0e0a1f;
+  --bg-code: #070512;
+  --bg-dropdown: #181234;
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --glass-highlight: rgba(216, 180, 254, 0.08);
+
+  --border-subtle: rgba(168, 85, 247, 0.16);
+  --border-strong: rgba(168, 85, 247, 0.3);
+  --border-accent: rgba(192, 132, 252, 0.52);
+
+  --text-primary: #faf5ff;
+  --text-secondary: #b7a8d4;
+  --text-muted: #7c6ca1;
+  --btn-primary-text: #140524;
+
+  --accent: #c084fc;
+  --accent-strong: #9333ea;
+  --accent-secondary: #ec4899;
+  --accent-soft: rgba(192, 132, 252, 0.16);
+  --accent-glow: rgba(168, 85, 247, 0.38);
+  --glow-bg-1: rgba(168, 85, 247, 0.16);
+  --glow-bg-2: rgba(236, 72, 153, 0.11);
+}
+
+:root[data-theme="emerald_tactical"] {
+  --bg-app: #050c0a;
+  --bg-sidebar: #081310;
+  --bg-topbar: rgba(7, 18, 15, 0.82);
+  --bg-surface: #0e1c17;
+  --bg-surface-elevated: #142721;
+  --bg-input: #091410;
+  --bg-code: #040a08;
+  --bg-dropdown: #10211b;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --glass-highlight: rgba(110, 231, 183, 0.07);
+
+  --border-subtle: rgba(16, 185, 129, 0.14);
+  --border-strong: rgba(16, 185, 129, 0.28);
+  --border-accent: rgba(52, 211, 153, 0.5);
+
+  --text-primary: #ecfdf5;
+  --text-secondary: #98bfb2;
+  --text-muted: #5d8578;
+  --btn-primary-text: #031910;
+
+  --accent: #34d399;
+  --accent-strong: #059669;
+  --accent-secondary: #06b6d4;
+  --accent-soft: rgba(52, 211, 153, 0.14);
+  --accent-glow: rgba(16, 185, 129, 0.34);
+  --glow-bg-1: rgba(16, 185, 129, 0.14);
+  --glow-bg-2: rgba(6, 182, 212, 0.1);
+}
+
+:root[data-theme="solar_amber"] {
+  --bg-app: #0c0a07;
+  --bg-sidebar: #130f0a;
+  --bg-topbar: rgba(18, 14, 9, 0.82);
+  --bg-surface: #1b160f;
+  --bg-surface-elevated: #261f15;
+  --bg-input: #120e09;
+  --bg-code: #090705;
+  --bg-dropdown: #201a11;
+  --bg-hover: rgba(255, 255, 255, 0.055);
+  --glass-highlight: rgba(253, 224, 71, 0.07);
+
+  --border-subtle: rgba(245, 158, 11, 0.15);
+  --border-strong: rgba(245, 158, 11, 0.3);
+  --border-accent: rgba(251, 191, 36, 0.52);
+
+  --text-primary: #fffbeb;
+  --text-secondary: #c7b59a;
+  --text-muted: #8a785f;
+  --btn-primary-text: #1c1002;
+
+  --accent: #fbbf24;
+  --accent-strong: #ea580c;
+  --accent-secondary: #f97316;
+  --accent-soft: rgba(251, 191, 36, 0.15);
+  --accent-glow: rgba(245, 158, 11, 0.35);
+  --glow-bg-1: rgba(245, 158, 11, 0.13);
+  --glow-bg-2: rgba(234, 88, 12, 0.11);
+}
+
+:root[data-theme="arctic_frost"] {
+  --bg-app: #edf2f9;
+  --bg-sidebar: #ffffff;
+  --bg-topbar: rgba(255, 255, 255, 0.84);
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #f3f7fd;
+  --bg-input: #f1f5fb;
+  --bg-code: #0f172a;
+  --bg-dropdown: #ffffff;
+  --bg-hover: rgba(15, 23, 42, 0.05);
+  --glass-highlight: rgba(255, 255, 255, 0.9);
+
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.18);
+  --border-accent: rgba(2, 132, 199, 0.45);
+
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --btn-primary-text: #ffffff;
+
+  --accent: #0284c7;
+  --accent-strong: #0369a1;
+  --accent-secondary: #4f46e5;
+  --accent-soft: rgba(2, 132, 199, 0.11);
+  --accent-glow: rgba(2, 132, 199, 0.25);
+  --glow-bg-1: rgba(56, 189, 248, 0.14);
+  --glow-bg-2: rgba(99, 102, 241, 0.1);
+
+  --shadow-card: 0 8px 26px rgba(15, 23, 42, 0.07);
+  --shadow-dropdown: 0 18px 42px rgba(15, 23, 42, 0.14);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  transition: background-color 0.22s ease, color 0.22s ease;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.24);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.hidden {
+  display: none !important;
+}

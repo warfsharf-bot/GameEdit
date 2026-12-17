@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bg5" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#160f29"/>
+      <stop offset="100%" stop-color="#090714"/>
+    </linearGradient>
+    <linearGradient id="volt5" x1="16" y1="16" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e879f9"/>
+      <stop offset="50%" stop-color="#8b5cf6"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <radialGradient id="glow5" cx="64" cy="64" r="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#a855f7" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg5)" stroke="url(#volt5)" stroke-width="3"/>
+  <circle cx="64" cy="64" r="48" fill="url(#glow5)"/>
+  <circle cx="64" cy="64" r="42" stroke="url(#volt5)" stroke-width="2.5" stroke-dasharray="10 8" opacity="0.65"/>
+  <circle cx="64" cy="64" r="30" stroke="#c084fc" stroke-width="3"/>
+  <!-- Stylized lightning / aim bolt -->
+  <path d="M72 24L38 68H61L54 104L90 58H67L72 24Z" fill="url(#volt5)" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/>
+</svg>

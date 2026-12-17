@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="cyber_cyan">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';"
+  />
+  <title>GameEdit — Esports Suite</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logos/logo_reticle.svg" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+  <link rel="stylesheet" href="css/components.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo" id="brand-logo-wrap" aria-hidden="true">
+          <img id="brand-logo-img" src="assets/logos/logo_reticle.svg" alt="GameEdit" />
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">GameEdit</span>
+          <span class="brand-sub">Esports Suite</span>
+        </div>
+      </div>
+
+      <div class="nav-section-label">Инструменты</div>
+      <nav id="sidebar-nav" class="sidebar-nav" aria-label="Основные разделы"></nav>
+
+      <div class="sidebar-bottom-nav" id="sidebar-bottom-nav" aria-label="Настройки приложения"></div>
+
+      <div class="sidebar-footer">
+        <div id="sidebar-ad-slot" class="hidden"></div>
+        <button type="button" class="sidebar-pro-card" id="sidebar-pro-btn" title="GameEdit PRO — тарифы и активация ключа">
+          <span class="sidebar-pro-star">★</span>
+          <span class="sidebar-pro-meta">
+            <div class="sidebar-pro-title">Перейти на PRO</div>
+            <div class="sidebar-pro-sub">Оптимизация · Твики · Без рекламы</div>
+          </span>
+        </button>
+        <button type="button" class="sidebar-account-card" id="sidebar-account-btn" title="Аккаунт Google и настройки">
+          <span class="account-avatar" id="sidebar-account-avatar">G</span>
+          <span class="account-meta">
+            <div class="account-name" id="sidebar-account-name">Войти через Google</div>
+            <div class="account-sub" id="sidebar-account-tag">Вход / Регистрация</div>
+          </span>
+        </button>
+        <div class="sidebar-version" id="sidebar-version">v1.1.0 · GameEdit</div>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-info">
+          <h1 id="page-title" class="page-title">Конвертер сенсы</h1>
+          <p id="page-subtitle" class="page-subtitle">Загрузка модулей...</p>
+        </div>
+        <div class="topbar-actions" id="topbar-actions"></div>
+      </header>
+
+      <main id="view-root" class="view-root"></main>
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-title">Модальное окно</h2>
+        <button type="button" class="icon-btn" id="modal-close" aria-label="Закрыть">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

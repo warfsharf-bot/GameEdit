@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="geBg" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#131927"/>
+      <stop offset="100%" stop-color="#0b0f18"/>
+    </linearGradient>
+    <radialGradient id="geHalo" cx="128" cy="128" r="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="geCoreGlow" cx="128" cy="128" r="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#67e8f9" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="geBrand" x1="38" y1="34" x2="218" y2="222" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38efe1"/>
+      <stop offset="52%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+    <linearGradient id="geDiamond" x1="112" y1="112" x2="144" y2="144" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#7dd3fc"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="58" fill="url(#geBg)" stroke="rgba(125,211,252,0.18)" stroke-width="2.2"/>
+  <circle cx="128" cy="128" r="102" fill="url(#geHalo)"/>
+  <!-- Bold precision G-scope arc (clockwise from 2 deg to 308 deg) -->
+  <path d="M 191.96 130.23 A 64 64 0 1 1 167.40 77.57" stroke="url(#geBrand)" stroke-width="27" stroke-linecap="round"/>
+  <!-- G calibration crossbar -->
+  <line x1="156" y1="128" x2="192" y2="128" stroke="url(#geBrand)" stroke-width="23" stroke-linecap="round"/>
+  <!-- Cardinal scope ticks -->
+  <path d="M 128 39 V 55 M 128 201 V 217 M 39 128 H 55 M 201 128 H 217" stroke="url(#geBrand)" stroke-width="13" stroke-linecap="round"/>
+  <!-- Soft center glow + aim diamond -->
+  <circle cx="128" cy="128" r="32" fill="url(#geCoreGlow)"/>
+  <polygon points="128,112.5 143.5,128 128,143.5 112.5,128" fill="url(#geDiamond)" stroke="url(#geDiamond)" stroke-width="3.2" stroke-linejoin="round"/>
+</svg>

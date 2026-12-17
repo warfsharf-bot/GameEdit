@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.spec
+!GameEdit.spec
+.tmp/
+.gemini/
+.pytest_cache/
+app/data/google_oauth.json
+app/data/oauth.dat
+owner_tools/ed25519_private.key
+telegram_bot/.env
+telegram_bot/bot_data/
+app/data/admin_emails.json
+owner_tools/admin_emails.json

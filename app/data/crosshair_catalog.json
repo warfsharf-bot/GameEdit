@@ -1,0 +1,344 @@
+[
+  {
+    "id": "pro_donk",
+    "name": "donk",
+    "subtitle": "Team Spirit · CS2",
+    "category": "cs2_pro",
+    "game": "CS2",
+    "description": "Сверхкомпактный тонкий циановый прицел без обводки для агрессивного энтри и моментального контроля головы.",
+    "settings": {
+      "length": 2.5,
+      "thickness": 0.5,
+      "gap": -3.0,
+      "outline": false,
+      "outlineThickness": 1,
+      "dot": false,
+      "tStyle": false,
+      "alpha": 255,
+      "colorIdx": 1
+    }
+  },
+  {
+    "id": "pro_zywoo",
+    "name": "ZywOo",
+    "subtitle": "Team Vitality · CS2",
+    "category": "cs2_pro",
+    "game": "CS2",
+    "description": "Классический минималистичный зелёный крестик с плотным зазором — сбалансирован для тапов и спрея.",
+    "settings": {
+      "length": 2.0,
+      "thickness": 1.0,
+      "gap": -3.0,
+      "outline": false,
+      "outlineThickness": 1,
+      "dot": false,
+      "tStyle": false,
+      "alpha": 255,
+      "colorIdx": 0
+    }
+  },
+  {
+    "id": "pro_m0nesy",
+    "name": "m0NESY",
+    "subtitle": "Falcons / G2 · CS2",
+    "category": "cs2_pro",
+    "game": "CS2",
+    "description": "Жёлтый ультра-компактный прицел — отлично виден на тёмных и светлых текстурах без перекрытия модели.",
+    "settings": {
+      "length": 2.0,
+      "thickness": 0.5,
+      "gap": -3.0,
+      "outline": false,
+      "outlineThickness": 1,
+      "dot": false,
+      "tStyle": false,
+      "alpha": 255,
+      "colorIdx": 3
+    }
+  },
+  {
+    "id": "pro_s1mple",
+    "name": "s1mple",
+    "subtitle": "NAVI Legend · CS2",
+    "category": "cs2_pro",
+    "game": "CS2",
+    "description": "Фирменный зелёный мини-крест с точкой в центре для максимальной точности первых выстрелов.",
+    "settings": {
+      "length": 2.0,
+      "thickness": 0.5,
+      "gap": -3.0,
+      "outline": false,
+      "outlineThickness": 1,
+      "dot": true,
+      "tStyle": false,
+      "alpha": 255,
+      "colorIdx": 0
+    }
+  },
+  {
+    "id": "pro_niko",
+    "name": "NiKo",
+    "subtitle": "CS2 Rifler",
+    "category": "cs2_pro",
+    "game": "CS2",
+    "description": "Крошечный белый крест с минимальным зазором — эталон для Deagle и хедшотов на дальней дистанции.",
+    "settings": {
+      "length": 1.5,
+      "thickness": 0.5,
+      "gap": -3.5,
+      "outline": false,
+      "outlineThickness": 1,
+      "dot": false,
+      "tStyle": false,
+      "alpha": 255,
+      "colorIdx": 2
+    }
+  },
+  {
+    "id": "pro_b1t",
+    "name": "b1t",
+    "subtitle": "NAVI · Headshot Machine",
+    "category": "cs2_pro",
+    "game": "CS2",
+    "description": "Чёткий зелёный прицел с чёрной обводкой — не теряется даже при ярких вспышках и на песке Dust2.",
+    "settings": {
+      "length": 2.0,
+      "thickness": 1.0,
+      "gap": -3.0,
+      "outline": true,
+      "outlineThickness": 1,
+      "dot": false,
+      "tStyle": false,
+      "alpha": 255,
+      "colorIdx": 0
+    }
+  },
+  {
+    "id": "pro_ropz",
+    "name": "ropz",
+    "subtitle": "Team Vitality · CS2",
+    "category": "cs2_pro",
+    "game": "CS2",
+    "description": "Тонкие аккуратные линии чуть длиннее микро-стандарта — удобно держать углы и вести зажим.",
+    "settings": {
+      "length": 3.0,
+      "thickness": 0.5,
+      "gap": -2.5,
+      "outline": false,
+      "outlineThickness": 1,
+      "dot": false,
+      "tStyle": false,
+      "alpha": 255,
+      "colorIdx": 0
+    }
+  },
+  {
+    "id": "val_tenz",
+    "name": "TenZ",
+    "subtitle": "Sentinels · VALORANT",
+    "category": "val_pro",
+    "game": "VALORANT",
+    "description": "Культовый циановый 1-4-2-2 — самый узнаваемый универсальный прицел в VALORANT.",
+    "settings": {
+      "length": 3.0,
+      "thickness": 1.0,
+      "gap": -2.0,
+      "outline": false,
+      "outlineThickness": 1,
+      "dot": false,
+      "tStyle": false,
+      "alpha": 255,
+      "colorIdx": 1
+    }
+  },
+  {
+    "id": "val_aspas",
+    "name": "aspas",
+    "subtitle": "MIBR / LEV · VALORANT",
+    "category": "val_pro",
+    "game": "VALORANT",
+    "description": "Контрастная белая точка с обводкой для резких фликов и дуэлей на Jett / Raze.",
+    "settings": {
+      "length": 0.0,
+      "thickness": 1.0,
+      "gap": 0.0,
+      "outline": true,
+      "outlineThickness": 1,
+      "dot": true,
+      "tStyle": false,
+      "alpha": 255,
+      "colorIdx": 2
+    }
+  },
+  {
+    "id": "val_chronicle",
+    "name": "Chronicle",
+    "subtitle": "Fnatic · VALORANT",
+    "category": "val_pro",
+    "game": "VALORANT",
+    "description": "Строгий белый крестик с обводкой — стабильно читается на любой карте VALORANT.",
+    "settings": {
+      "length": 2.5,
+      "thickness": 0.5,
+      "gap": -2.0,
+      "outline": true,
+      "outlineThickness": 1,
+      "dot": false,
+      "tStyle": false,
+      "alpha": 255,
+      "colorIdx": 2
+    }
+  },
+  {
+    "id": "val_demon1",
+    "name": "Demon1",
+    "subtitle": "World Champion · VALORANT",
+    "category": "val_pro",
+    "game": "VALORANT",
+    "description": "Аккуратная белая точка для спокойной доводки в голову без визуального шума.",
+    "settings": {
+      "length": 0.0,
+      "thickness": 1.5,
+      "gap": 0.0,
+      "outline": true,
+      "outlineThickness": 1,
+      "dot": true,
+      "tStyle": false,
+      "alpha": 255,
+      "colorIdx": 2
+    }
+  },
+  {
+    "id": "val_yay",
+    "name": "yay (El Diablo)",
+    "subtitle": "VALORANT Precision",
+    "category": "val_pro",
+    "game": "VALORANT",
+    "description": "Чистый белый открытый мини-крест с широким окном под голову соперника.",
+    "settings": {
+      "length": 2.0,
+      "thickness": 1.0,
+      "gap": -1.0,
+      "outline": false,
+      "outlineThickness": 1,
+      "dot": false,
+      "tStyle": false,
+      "alpha": 255,
+      "colorIdx": 2
+    }
+  },
+  {
+    "id": "dot_scream",
+    "name": "ScreaM One-Tap",
+    "subtitle": "Точечный · Циан",
+    "category": "dot",
+    "game": "CS2 / VALORANT",
+    "description": "Знаменитая циановая точка с чёрным контуром для идеальных ван-тапов.",
+    "settings": {
+      "length": 0.0,
+      "thickness": 1.5,
+      "gap": 0.0,
+      "outline": true,
+      "outlineThickness": 1,
+      "dot": true,
+      "tStyle": false,
+      "alpha": 255,
+      "colorIdx": 1
+    }
+  },
+  {
+    "id": "dot_red_holo",
+    "name": "Red Dot Коллиматор",
+    "subtitle": "Точечный · Оверлей",
+    "category": "dot",
+    "game": "Универсальный",
+    "description": "Ярко-красная точка-коллиматор — отлично работает как экранный оверлей для AWP, Rust и Hunt.",
+    "settings": {
+      "length": 0.0,
+      "thickness": 1.5,
+      "gap": 0.0,
+      "outline": true,
+      "outlineThickness": 1,
+      "dot": true,
+      "tStyle": false,
+      "alpha": 255,
+      "colorIdx": 5
+    }
+  },
+  {
+    "id": "tstyle_headshot",
+    "name": "T-Headshot Gold",
+    "subtitle": "T-образный · Жёлтый",
+    "category": "tstyle",
+    "game": "CS2 / Оверлей",
+    "description": "Открытый верх не закрывает голову врага при пике с перепадом высот и хедглитчах.",
+    "settings": {
+      "length": 3.5,
+      "thickness": 1.0,
+      "gap": -1.5,
+      "outline": true,
+      "outlineThickness": 1,
+      "dot": false,
+      "tStyle": true,
+      "alpha": 255,
+      "colorIdx": 3
+    }
+  },
+  {
+    "id": "tstyle_micro",
+    "name": "T-Micro Cyan",
+    "subtitle": "T-образный · Компакт",
+    "category": "tstyle",
+    "game": "CS2 / Оверлей",
+    "description": "Короткий Т-прицел с точкой: даёт точный центр и свободный обзор сверху.",
+    "settings": {
+      "length": 2.5,
+      "thickness": 0.5,
+      "gap": -1.5,
+      "outline": true,
+      "outlineThickness": 1,
+      "dot": true,
+      "tStyle": true,
+      "alpha": 255,
+      "colorIdx": 1
+    }
+  },
+  {
+    "id": "tactical_rust_pubg",
+    "name": "Rust / PUBG Hipfire",
+    "subtitle": "Экранный оверлей",
+    "category": "tactical",
+    "game": "Rust / PUBG",
+    "description": "Контрастный зелёный крест с точкой и обводкой — создан для экранного оверлея при стрельбе от бедра и из лука.",
+    "settings": {
+      "length": 3.5,
+      "thickness": 1.0,
+      "gap": -1.0,
+      "outline": true,
+      "outlineThickness": 1,
+      "dot": true,
+      "tStyle": false,
+      "alpha": 245,
+      "colorIdx": 0
+    }
+  },
+  {
+    "id": "tactical_neon_cyber",
+    "name": "Neon Magenta Pro",
+    "subtitle": "Контрастный · Стиль",
+    "category": "tactical",
+    "game": "Универсальный",
+    "description": "Неоново-розовый прицел с максимальным цветовым контрастом против зелёной листвы и песка.",
+    "settings": {
+      "length": 3.0,
+      "thickness": 1.0,
+      "gap": -1.5,
+      "outline": true,
+      "outlineThickness": 1,
+      "dot": true,
+      "tStyle": false,
+      "alpha": 255,
+      "colorIdx": 4
+    }
+  }
+]

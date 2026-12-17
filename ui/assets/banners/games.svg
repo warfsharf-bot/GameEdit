@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" preserveAspectRatio="xMidYMid slice" fill="none">
+  <defs>
+    <linearGradient id="gbg" x1="0" y1="0" x2="1200" y2="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0c101b"/>
+      <stop offset="50%" stop-color="#1a132c"/>
+      <stop offset="100%" stop-color="#221218"/>
+    </linearGradient>
+    <radialGradient id="gglow1" cx="930" cy="110" r="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f97316" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#a855f7" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#0c101b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gcard" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f97316" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ec4899" stop-opacity="0.06"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="260" fill="url(#gbg)"/>
+  <rect width="1200" height="260" fill="url(#gglow1)"/>
+  <!-- Hex tactical pattern -->
+  <g stroke="#f97316" stroke-opacity="0.14" stroke-width="1.4">
+    <polygon points="730,30 770,53 770,99 730,122 690,99 690,53"/>
+    <polygon points="815,30 855,53 855,99 815,122 775,99 775,53"/>
+    <polygon points="772,105 812,128 812,174 772,197 732,174 732,128"/>
+    <polygon points="857,105 897,128 897,174 857,197 817,174 817,128"/>
+  </g>
+  <!-- Tilted floating game card deck silhouettes -->
+  <g transform="translate(860 35) rotate(8)">
+    <rect x="0" y="18" width="120" height="165" rx="16" fill="url(#gcard)" stroke="#f97316" stroke-opacity="0.55" stroke-width="2"/>
+    <rect x="92" y="0" width="126" height="172" rx="16" fill="rgba(168,85,247,0.16)" stroke="#c084fc" stroke-opacity="0.65" stroke-width="2"/>
+    <circle cx="155" cy="78" r="26" stroke="#fde047" stroke-opacity="0.7" stroke-width="2.5"/>
+    <path d="M145 78H165M155 68V88" stroke="#fde047" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <path d="M480 230L1160 22" stroke="#f97316" stroke-opacity="0.28" stroke-width="2"/>
+</svg>

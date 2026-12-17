@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "revision": 2,
+  "remote_config_url": "",
+  "hide_ads_for_pro": true,
+  "plans": [
+    {
+      "id": "pro_monthly",
+      "name": "PRO Месяц",
+      "price": "50 ₽",
+      "period": "/ мес",
+      "badge": "",
+      "popular": false,
+      "description": "Полный доступ ко всем инструментам PRO на 30 дней и без рекламы.",
+      "payment_url": "https://boosty.to"
+    },
+    {
+      "id": "pro_yearly",
+      "name": "PRO Год",
+      "price": "500 ₽",
+      "period": "/ год",
+      "badge": "Выгода 45%",
+      "popular": true,
+      "description": "Выгодный годовой доступ + все новые игры, пресеты и без рекламы.",
+      "payment_url": "https://boosty.to"
+    },
+    {
+      "id": "pro_lifetime",
+      "name": "PRO Навсегда",
+      "price": "1000 ₽",
+      "period": "навсегда",
+      "badge": "Разовый платёж",
+      "popular": false,
+      "description": "Пожизненная лицензия без продлений, подписок и рекламы.",
+      "payment_url": "https://boosty.to"
+    }
+  ],
+  "ad_slots": [
+    {
+      "id": "sidebar_compact",
+      "placement": "Боковая панель",
+      "enabled": true,
+      "badge": "Партнер",
+      "title": "Gear Up",
+      "subtitle": "VPN для низкого пинга",
+      "cta_text": "Подробнее ↗",
+      "url": "https://www.gearupbooster.com/?affid=aff93566816",
+      "accent": "#38bdf8"
+    },
+    {
+      "id": "main_leaderboard",
+      "placement": "Конвертер и Хаб игр (баннер 728×90)",
+      "enabled": true,
+      "badge": "Партнёр · Реклама",
+      "title": "GameEdit",
+      "subtitle": "Здесь могла бы быть ваша реклама",
+      "cta_text": "Перейти ↗",
+      "url": "https://boosty.to",
+      "accent": "#f97316"
+    },
+    {
+      "id": "tools_banner",
+      "placement": "Прицелы и Профили (нижний блок)",
+      "enabled": true,
+      "badge": "Партнёр · Реклама",
+      "title": "GameEdit",
+      "subtitle": "Здесь могла бы быть ваша реклама",
+      "cta_text": "Открыть ↗",
+      "url": "https://boosty.to",
+      "accent": "#a855f7"
+    }
+  ]
+}
