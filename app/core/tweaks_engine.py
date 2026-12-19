@@ -7,6 +7,8 @@ can verify read/apply/revert logic without touching the real Windows Registry.
 from __future__ import annotations
 
 import ctypes
+import functools
+from ctypes import wintypes
 import os
 import shutil
 import subprocess
@@ -91,7 +93,11 @@ class RegistryBackend(Protocol):
 
 
 class WinRegBackend:
-    """Real Windows Registry backend via stdlib winreg."""
+    """Real Windows Registry backend via stdlib winreg (64-bit view, minimal required rights)."""
+
+    @staticmethod
+    def _wow64() -> int:
+        return int(getattr(winreg, "KEY_WOW64_64KEY", 0)) if winreg is not None else 0
 
     def _hive(self, hive: RootHive) -> int:
         if winreg is None:
@@ -107,7 +113,7 @@ class WinRegBackend:
         if winreg is None:
             return False, None
         try:
-            with winreg.OpenKey(self._hive(hive), subkey, 0, winreg.KEY_READ) as key:
+            with winreg.OpenKey(self._hive(hive), subkey, 0, winreg.KEY_READ | self._wow64()) as key:
                 val, _ = winreg.QueryValueEx(key, name)
                 return True, val
         except FileNotFoundError:
@@ -119,7 +125,7 @@ class WinRegBackend:
         if winreg is None:
             return False
         try:
-            with winreg.OpenKey(self._hive(hive), subkey, 0, winreg.KEY_READ):
+            with winreg.OpenKey(self._hive(hive), subkey, 0, winreg.KEY_READ | self._wow64()):
                 return True
         except OSError:
             return False
@@ -129,14 +135,23 @@ class WinRegBackend:
     ) -> None:
         if winreg is None:
             raise RuntimeError("winreg доступен только в Windows.")
-        with winreg.CreateKeyEx(self._hive(hive), subkey, 0, winreg.KEY_SET_VALUE) as key:
+        root = self._hive(hive)
+        access = winreg.KEY_SET_VALUE | self._wow64()
+        # Open existing key first to avoid requesting KEY_CREATE_SUB_KEY on restricted parent keys
+        try:
+            with winreg.OpenKey(root, subkey, 0, access) as key:
+                winreg.SetValueEx(key, name, 0, self._type(value_type), value)
+                return
+        except FileNotFoundError:
+            pass
+        with winreg.CreateKeyEx(root, subkey, 0, access) as key:
             winreg.SetValueEx(key, name, 0, self._type(value_type), value)
 
     def delete_value(self, hive: RootHive, subkey: str, name: str) -> None:
         if winreg is None:
             return
         try:
-            with winreg.OpenKey(self._hive(hive), subkey, 0, winreg.KEY_SET_VALUE) as key:
+            with winreg.OpenKey(self._hive(hive), subkey, 0, winreg.KEY_SET_VALUE | self._wow64()) as key:
                 winreg.DeleteValue(key, name)
         except FileNotFoundError:
             pass
@@ -145,17 +160,22 @@ class WinRegBackend:
         if winreg is None:
             return
         root = self._hive(hive)
+        wow64 = self._wow64()
+        access = winreg.KEY_READ | winreg.KEY_WRITE | wow64
 
         def _delete_recursive(path: str) -> None:
             try:
-                with winreg.OpenKey(root, path, 0, winreg.KEY_ALL_ACCESS) as key:
+                with winreg.OpenKey(root, path, 0, access) as key:
                     while True:
                         try:
                             child = winreg.EnumKey(key, 0)
                         except OSError:
                             break
                         _delete_recursive(f"{path}\\{child}")
-                winreg.DeleteKey(root, path)
+                if hasattr(winreg, "DeleteKeyEx"):
+                    winreg.DeleteKeyEx(root, path, wow64, 0)
+                else:
+                    winreg.DeleteKey(root, path)
             except FileNotFoundError:
                 pass
 
@@ -350,7 +370,7 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
         description="Ускоряет поиск в Пуске, убирая сетевые запросы и веб-подсказки Bing.",
         category="system",
         category_label="Базовые системные твики",
-        requires_admin=False,
+        requires_admin=True,
         requires_explorer_restart=True,
         recommended=True,
         ops=(
@@ -458,10 +478,87 @@ ULTIMATE_PERF_GUID = "e9a42b02-d5df-448d-aa00-03f14749eb61"
 BALANCED_GUID = "381b4222-f694-41f0-9685-ff5bb260df2e"
 
 
-def is_user_admin() -> bool:
-    """Check whether the current process has Windows Administrator privileges."""
+@functools.lru_cache(maxsize=1)
+def get_process_integrity_level() -> str:
+    """Return the Windows Mandatory Integrity Level of the current process.
+
+    Returns one of: 'untrusted', 'low', 'medium', 'high', 'system', or 'unknown'.
+    A process launched from a Low-Integrity folder (S-1-16-4096) is restricted by Windows
+    from writing to Medium/High-integrity registry keys, files, and UIPI hooks even when
+    IsUserAnAdmin() returns True.
+    """
+    if sys.platform != "win32":
+        return "medium"
     try:
-        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        advapi32.OpenProcessToken.argtypes = [
+            wintypes.HANDLE,
+            wintypes.DWORD,
+            ctypes.POINTER(wintypes.HANDLE),
+        ]
+        advapi32.OpenProcessToken.restype = wintypes.BOOL
+        advapi32.GetTokenInformation.argtypes = [
+            wintypes.HANDLE,
+            ctypes.c_int,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        advapi32.GetTokenInformation.restype = wintypes.BOOL
+        advapi32.GetSidSubAuthorityCount.argtypes = [ctypes.c_void_p]
+        advapi32.GetSidSubAuthorityCount.restype = ctypes.POINTER(ctypes.c_ubyte)
+        advapi32.GetSidSubAuthority.argtypes = [ctypes.c_void_p, wintypes.DWORD]
+        advapi32.GetSidSubAuthority.restype = ctypes.POINTER(wintypes.DWORD)
+
+        token = wintypes.HANDLE()
+        if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):
+            return "unknown"
+        try:
+            needed = wintypes.DWORD(0)
+            advapi32.GetTokenInformation(token, 25, None, 0, ctypes.byref(needed))
+            if needed.value <= 0:
+                return "unknown"
+            buf = (ctypes.c_byte * needed.value)()
+            if not advapi32.GetTokenInformation(token, 25, buf, needed.value, ctypes.byref(needed)):
+                return "unknown"
+            sid_ptr = ctypes.cast(buf, ctypes.POINTER(ctypes.c_void_p))[0]
+            if not sid_ptr:
+                return "unknown"
+            count = advapi32.GetSidSubAuthorityCount(sid_ptr)[0]
+            if count <= 0:
+                return "unknown"
+            rid = int(advapi32.GetSidSubAuthority(sid_ptr, count - 1)[0])
+            if rid >= 0x4000:
+                return "system"
+            if rid >= 0x3000:
+                return "high"
+            if rid >= 0x2000:
+                return "medium"
+            if rid >= 0x1000:
+                return "low"
+            return "untrusted"
+        finally:
+            kernel32.CloseHandle(token)
+    except Exception:
+        return "unknown"
+
+
+def is_low_integrity_process() -> bool:
+    """Return True when Windows forced this process into Low/Untrusted Mandatory Integrity."""
+    return get_process_integrity_level() in ("low", "untrusted")
+
+
+@functools.lru_cache(maxsize=1)
+def is_user_admin() -> bool:
+    """Check whether the current process has effective Windows Administrator privileges."""
+    try:
+        if not bool(ctypes.windll.shell32.IsUserAnAdmin()):
+            return False
+        return not is_low_integrity_process()
     except Exception:
         return False
 
@@ -502,6 +599,18 @@ class WindowsTweaksEngine:
         self._power_cache: tuple[float, bool] | None = None
 
     @property
+    def integrity_level(self) -> str:
+        if self._admin_override is not None:
+            return "high" if self._admin_override else "medium"
+        return get_process_integrity_level()
+
+    @property
+    def is_low_integrity(self) -> bool:
+        if self._admin_override is not None:
+            return False
+        return is_low_integrity_process()
+
+    @property
     def is_admin(self) -> bool:
         if self._admin_override is not None:
             return self._admin_override
@@ -511,6 +620,20 @@ class WindowsTweaksEngine:
         now = time.monotonic()
         if self._power_cache is not None and (now - self._power_cache[0]) < 5.0:
             return self._power_cache[1]
+        # Fast path (<0.1ms): read ActivePowerScheme directly from Windows Registry instead of spawning powercfg.exe
+        try:
+            exists, guid_val = self._reg.read_value(
+                "HKLM",
+                r"SYSTEM\CurrentControlSet\Control\Power\User\PowerSchemes",
+                "ActivePowerScheme",
+            )
+            if exists and isinstance(guid_val, str) and guid_val.strip():
+                guid_low = guid_val.strip().lower()
+                active = HIGH_PERF_GUID in guid_low or ULTIMATE_PERF_GUID in guid_low
+                self._power_cache = (now, active)
+                return active
+        except Exception:
+            pass
         try:
             proc = _run_hidden([resolve_system_binary("powercfg"), "/getactivescheme"], timeout=5)
             out = proc.stdout.lower()
@@ -549,14 +672,21 @@ class WindowsTweaksEngine:
         if not self._enable_live_hooks or not hook_name or sys.platform != "win32":
             return
         try:
-            user32 = ctypes.windll.user32
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            user32.SystemParametersInfoW.argtypes = [
+                wintypes.UINT,
+                wintypes.UINT,
+                ctypes.c_void_p,
+                wintypes.UINT,
+            ]
+            user32.SystemParametersInfoW.restype = wintypes.BOOL
             spif = 0x01 | 0x02  # SPIF_UPDATEINIFILE | SPIF_SENDCHANGE
             if hook_name == "apply_mouse_accel":
                 # SPI_SETMOUSE = 0x0004
                 params = (ctypes.c_int * 3)(0, 0, 0) if enabled else (ctypes.c_int * 3)(6, 10, 1)
-                user32.SystemParametersInfoW(0x0004, 0, params, spif)
+                user32.SystemParametersInfoW(0x0004, 0, ctypes.byref(params), spif)
             elif hook_name == "apply_mouse_speed":
-                # SPI_SETMOUSESPEED = 0x0071, 10 = exact 6/11 notch
+                # SPI_SETMOUSESPEED = 0x0071, 10 = exact 6/11 notch (pvParam is integer value, not pointer)
                 user32.SystemParametersInfoW(0x0071, 0, ctypes.c_void_p(10), spif)
         except Exception:
             pass
@@ -597,6 +727,12 @@ class WindowsTweaksEngine:
             raise KeyError(f"Твик '{tweak_id}' не найден.")
 
         tweak = self._by_id[tweak_id]
+        if self.is_low_integrity:
+            raise PermissionError(
+                "GameEdit запущен из папки с ограниченным уровнем целостности Windows (Low Integrity), "
+                "поэтому Windows блокирует запись в реестр. Установите GameEdit в C:\\Program Files\\GameEdit "
+                "через установщик GameEdit_Setup или перенесите папку dist\\GameEdit в обычную папку на диске."
+            )
         if tweak.requires_admin and not self.is_admin:
             raise PermissionError(
                 "Этот твик требует прав администратора. Нажмите «Запустить от администратора» сверху."
@@ -606,21 +742,27 @@ class WindowsTweaksEngine:
             self._set_power_high_perf(enabled)
         else:
             for op in tweak.ops:
-                if enabled:
-                    self._reg.write_value(
-                        op.hive, op.subkey, op.name, op.value_type, op.enabled_value
-                    )
-                else:
-                    if op.delete_key_on_disable:
-                        # Delete parent CLSID key for classic context menu cleanly
-                        parent_key = op.subkey.rsplit("\\", 1)[0] if "\\" in op.subkey else op.subkey
-                        self._reg.delete_tree(op.hive, parent_key)
-                    elif op.disabled_value is None:
-                        self._reg.delete_value(op.hive, op.subkey, op.name)
-                    else:
+                try:
+                    if enabled:
                         self._reg.write_value(
-                            op.hive, op.subkey, op.name, op.value_type, op.disabled_value
+                            op.hive, op.subkey, op.name, op.value_type, op.enabled_value
                         )
+                    else:
+                        if op.delete_key_on_disable:
+                            # Delete parent CLSID key for classic context menu cleanly
+                            parent_key = op.subkey.rsplit("\\", 1)[0] if "\\" in op.subkey else op.subkey
+                            self._reg.delete_tree(op.hive, parent_key)
+                        elif op.disabled_value is None:
+                            self._reg.delete_value(op.hive, op.subkey, op.name)
+                        else:
+                            self._reg.write_value(
+                                op.hive, op.subkey, op.name, op.value_type, op.disabled_value
+                            )
+                except PermissionError as exc:
+                    raise PermissionError(
+                        f"Нет доступа к реестру ({op.hive}\\{op.subkey}) для «{tweak.title}». "
+                        "Убедитесь, что GameEdit запущен от имени администратора и антивирус не блокирует запись."
+                    ) from exc
             self._run_post_hook(tweak.post_apply_hook, enabled)
 
         return tweak.to_status_dict(enabled=self.is_enabled(tweak), is_admin=self.is_admin)

@@ -70,6 +70,7 @@ class BotDatabase:
                 CREATE INDEX IF NOT EXISTS idx_orders_tg ON orders(telegram_id, created_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_orders_email ON orders(email);
                 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
+                CREATE INDEX IF NOT EXISTS idx_orders_provider_charge ON orders(payment_method, provider_payment_charge_id);
 
                 CREATE TABLE IF NOT EXISTS kv_state (
                     key TEXT PRIMARY KEY,
@@ -151,6 +152,22 @@ class BotDatabase:
             ).fetchone()
             return dict(row) if row else None
 
+    def find_user_by_email(self, email: str) -> dict[str, Any] | None:
+        clean = str(email or "").strip().lower()
+        if not clean:
+            return None
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT * FROM users
+                WHERE lower(email) = ? OR lower(pending_email) = ?
+                ORDER BY updated_at DESC
+                LIMIT 1
+                """,
+                (clean, clean),
+            ).fetchone()
+            return dict(row) if row else None
+
     def update_user_state(
         self,
         telegram_id: int,
@@ -202,18 +219,21 @@ class BotDatabase:
         payment_method: str = "stars",
         status: str = "pending",
         license_key: str = "",
+        telegram_payment_charge_id: str = "",
+        provider_payment_charge_id: str = "",
     ) -> dict[str, Any]:
         now = _utc_now()
         order_id = f"GE-{datetime.now(timezone.utc).strftime('%y%m%d%H%M%S')}-{secrets.token_hex(3).upper()}"
-        paid_at = now if status == "paid" else ""
+        paid_at = now if status in {"paid", "paid_awaiting_email"} else ""
         with self._lock:
             self._conn.execute(
                 """
                 INSERT INTO orders(
                     order_id, telegram_id, username, plan_id, plan_name, days,
-                    amount_kopeks, currency, payment_method, email, status, license_key, created_at, paid_at
+                    amount_kopeks, currency, payment_method, email, status, license_key,
+                    telegram_payment_charge_id, provider_payment_charge_id, created_at, paid_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     order_id,
@@ -228,6 +248,8 @@ class BotDatabase:
                     email.strip().lower(),
                     status,
                     license_key,
+                    telegram_payment_charge_id,
+                    provider_payment_charge_id,
                     now,
                     paid_at,
                 ),
@@ -236,6 +258,130 @@ class BotDatabase:
             return dict(
                 self._conn.execute("SELECT * FROM orders WHERE order_id = ?", (order_id,)).fetchone()
             )
+
+    def get_order_by_provider_charge(
+        self,
+        payment_method: str,
+        provider_payment_charge_id: str,
+    ) -> dict[str, Any] | None:
+        charge = str(provider_payment_charge_id or "").strip()
+        if not charge:
+            return None
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT * FROM orders
+                WHERE payment_method = ? AND provider_payment_charge_id = ?
+                ORDER BY created_at DESC
+                LIMIT 1
+                """,
+                (payment_method, charge),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def get_latest_awaiting_email_order(self, telegram_id: int) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT * FROM orders
+                WHERE telegram_id = ? AND status = 'paid_awaiting_email'
+                ORDER BY created_at DESC
+                LIMIT 1
+                """,
+                (telegram_id,),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def bind_email_and_mark_paid(
+        self,
+        order_id: str,
+        *,
+        email: str,
+        license_key: str,
+    ) -> tuple[dict[str, Any], bool]:
+        clean_email = email.strip().lower()
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM orders WHERE order_id = ?", (order_id,)).fetchone()
+            if row is None:
+                raise KeyError(f"Order not found: {order_id}")
+            if row["status"] == "paid" and row["license_key"]:
+                return dict(row), False
+            now = _utc_now()
+            self._conn.execute(
+                """
+                UPDATE orders
+                SET email = ?, status = 'paid', license_key = ?, paid_at = COALESCE(NULLIF(paid_at, ''), ?)
+                WHERE order_id = ?
+                """,
+                (clean_email, license_key, now, order_id),
+            )
+            self._conn.commit()
+            updated = self._conn.execute("SELECT * FROM orders WHERE order_id = ?", (order_id,)).fetchone()
+            return dict(updated), True
+
+    def list_paid_orders_by_email(
+        self,
+        email: str,
+        *,
+        telegram_id: int | None = None,
+        limit: int = 10,
+    ) -> list[dict[str, Any]]:
+        clean = str(email or "").strip().lower()
+        if not clean:
+            return []
+        with self._lock:
+            if telegram_id is not None:
+                rows = self._conn.execute(
+                    """
+                    SELECT * FROM orders
+                    WHERE lower(email) = ? AND telegram_id = ? AND status = 'paid' AND license_key != ''
+                    ORDER BY paid_at DESC, created_at DESC
+                    LIMIT ?
+                    """,
+                    (clean, int(telegram_id), limit),
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    """
+                    SELECT * FROM orders
+                    WHERE lower(email) = ? AND status = 'paid' AND license_key != ''
+                    ORDER BY paid_at DESC, created_at DESC
+                    LIMIT ?
+                    """,
+                    (clean, limit),
+                ).fetchall()
+            return [dict(r) for r in rows]
+
+    def attach_orders_by_email(
+        self,
+        email: str,
+        telegram_id: int,
+        username: str = "",
+        *,
+        proof_id: str = "",
+    ) -> int:
+        """Bind web-purchased orders (telegram_id=0) matching email + proof (contractId/order_id) to Telegram user."""
+        clean = str(email or "").strip().lower()
+        proof = str(proof_id or "").strip()
+        if not clean or not telegram_id or not proof:
+            return 0
+        with self._lock:
+            cur = self._conn.execute(
+                """
+                UPDATE orders
+                SET telegram_id = ?, username = CASE WHEN username = '' THEN ? ELSE username END
+                WHERE lower(email) = ?
+                  AND telegram_id = 0
+                  AND status = 'paid'
+                  AND (
+                      lower(provider_payment_charge_id) = lower(?)
+                      OR lower(order_id) = lower(?)
+                  )
+                """,
+                (int(telegram_id), username or "", clean, proof, proof),
+            )
+            self._conn.commit()
+            return int(cur.rowcount or 0)
 
     def update_order_status(self, order_id: str, status: str) -> dict[str, Any] | None:
         with self._lock:

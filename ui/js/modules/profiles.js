@@ -3,11 +3,13 @@
 import { bindAdBanners, renderAdBannerHtml } from "../ads.js";
 import { api } from "../bridge.js";
 import { handleProError, isPro, openProUpgradeModal } from "../pro-ui.js";
+import { openImportSetupCardModal, openShareSetupCardModal } from "../setup-card-ui.js";
 import { escapeHtml, openModal, renderSectionHero, showToast } from "../ui-helpers.js";
 
 export function createProfilesView(store) {
   return function mountProfiles(root, { actionsEl, navigate }) {
     actionsEl.innerHTML = `
+      <button type="button" class="btn btn-ghost btn-sm" id="btn-import-gesetup">Импорт GESETUP</button>
       <button type="button" class="btn btn-ghost btn-sm" id="btn-import-presets">Импорт JSON</button>
       <button type="button" class="btn btn-ghost btn-sm" id="btn-export-presets">Экспорт JSON</button>
       <button type="button" class="btn btn-primary btn-sm" id="btn-new-preset">+ Новый профиль</button>
@@ -170,6 +172,7 @@ export function createProfilesView(store) {
                       <td class="tabular">${escapeHtml(p.cm_per_360)} см</td>
                       <td style="color:var(--text-secondary)">${escapeHtml(gear)}</td>
                       <td style="text-align:right;white-space:nowrap">
+                        <button type="button" class="btn btn-ghost btn-sm" data-share-preset="${escapeHtml(p.id)}" title="Создать PNG-карточку и код GESETUP">Share PNG</button>
                         <button type="button" class="btn btn-ghost btn-sm" data-load-preset="${escapeHtml(p.id)}">В конвертер</button>
                         <button type="button" class="btn btn-danger-ghost btn-sm" data-del-preset="${escapeHtml(p.id)}" title="Удалить">✕</button>
                       </td>
@@ -216,6 +219,26 @@ export function createProfilesView(store) {
         openProUpgradeModal(store, { onActivated: () => render() })
       );
 
+      root.querySelectorAll("[data-share-preset]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const preset = presets.find((p) => p.id === btn.dataset.sharePreset);
+          if (!preset) return;
+          openShareSetupCardModal(store, {
+            player: preset.name,
+            game_id: preset.game_id,
+            game_name: preset.game_name,
+            sensitivity: preset.sensitivity,
+            dpi: preset.dpi,
+            cm_per_360: preset.cm_per_360,
+            edpi: Math.round(Number(preset.sensitivity) * Number(preset.dpi) * 10) / 10,
+            fov: preset.fov,
+            mouse: preset.mouse,
+            mousepad: preset.mousepad,
+            notes: preset.notes,
+          });
+        });
+      });
+
       root.querySelectorAll("[data-load-preset]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const preset = presets.find((p) => p.id === btn.dataset.loadPreset);
@@ -240,6 +263,9 @@ export function createProfilesView(store) {
       });
     }
 
+    actionsEl.querySelector("#btn-import-gesetup").addEventListener("click", () => {
+      openImportSetupCardModal(store, { navigate });
+    });
     actionsEl.querySelector("#btn-new-preset").addEventListener("click", openCreateModal);
     actionsEl.querySelector("#btn-import-presets").addEventListener("click", openImportModal);
     actionsEl.querySelector("#btn-export-presets").addEventListener("click", async () => {

@@ -50,10 +50,21 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
         raise urllib.error.HTTPError(newurl, code, "Redirects are disabled for OAuth requests", headers, fp)
 
 
-_NO_REDIRECT_OPENER = urllib.request.build_opener(
-    urllib.request.HTTPSHandler(context=ssl.create_default_context()),
-    _NoRedirectHandler(),
-)
+_NO_REDIRECT_OPENER: urllib.request.OpenerDirector | None = None
+_OPENER_LOCK = threading.Lock()
+
+
+def _get_no_redirect_opener() -> urllib.request.OpenerDirector:
+    """Lazily initialize HTTPS opener so Windows root CA store is not loaded on app startup."""
+    global _NO_REDIRECT_OPENER
+    if _NO_REDIRECT_OPENER is None:
+        with _OPENER_LOCK:
+            if _NO_REDIRECT_OPENER is None:
+                _NO_REDIRECT_OPENER = urllib.request.build_opener(
+                    urllib.request.HTTPSHandler(context=ssl.create_default_context()),
+                    _NoRedirectHandler(),
+                )
+    return _NO_REDIRECT_OPENER
 
 
 class GoogleAuthError(RuntimeError):
@@ -146,6 +157,9 @@ def _unprotect_bytes(encoded: str) -> bytes:
         finally:
             kernel32.LocalFree(out_blob.pbData)
     if encoded.startswith("b64:"):
+        if sys.platform == "win32":
+            # Reject unencrypted base64 token blobs on Windows to prevent local DPAPI bypass
+            return b""
         return base64.b64decode(encoded.removeprefix("b64:"))
     return b""
 
@@ -236,7 +250,7 @@ def _default_http_post_form(url: str, form: dict[str, str], timeout: float = 15.
         },
     )
     try:
-        with _NO_REDIRECT_OPENER.open(req, timeout=timeout) as resp:
+        with _get_no_redirect_opener().open(req, timeout=timeout) as resp:
             body = resp.read(MAX_OAUTH_RESPONSE_BYTES).decode("utf-8")
             return json.loads(body) if body.strip() else {}
     except urllib.error.HTTPError as exc:
@@ -260,7 +274,7 @@ def _default_http_get_json(url: str, headers: dict[str, str], timeout: float = 1
     }
     req = urllib.request.Request(url, method="GET", headers=req_headers)
     try:
-        with _NO_REDIRECT_OPENER.open(req, timeout=timeout) as resp:
+        with _get_no_redirect_opener().open(req, timeout=timeout) as resp:
             body = resp.read(MAX_OAUTH_RESPONSE_BYTES).decode("utf-8")
             return json.loads(body) if body.strip() else {}
     except urllib.error.HTTPError as exc:
@@ -285,7 +299,7 @@ def _default_fetch_avatar_data_url(picture_url: str, timeout: float = 6.0) -> st
             method="GET",
             headers={"User-Agent": f"GameEdit/{CONFIG.version}"},
         )
-        with _NO_REDIRECT_OPENER.open(req, timeout=timeout) as resp:
+        with _get_no_redirect_opener().open(req, timeout=timeout) as resp:
             ctype = (resp.headers.get("Content-Type") or "image/jpeg").split(";")[0].strip()
             if ctype not in ("image/jpeg", "image/png", "image/webp"):
                 return ""
@@ -584,7 +598,8 @@ class GoogleAuthService:
                 return False
             except Exception:
                 return False
-        return True
+        # Fail closed when verified_email and id_token are both absent
+        return False
 
     def get_tokens(self, google_sub: str) -> dict[str, Any] | None:
         with self._lock:

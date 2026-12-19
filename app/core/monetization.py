@@ -28,7 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from app.config import CONFIG
+from app.config import CONFIG, get_roaming_data_dir
 from app.core import ed25519
 from app.core.google_auth import _protect_bytes, _unprotect_bytes
 from app.core.licensing import PLAN_LABELS, PRO_PUBLIC_KEY_HEX, issue_license_key
@@ -54,16 +54,21 @@ def _collect_admin_emails(values: Any) -> set[str]:
 
 
 def load_admin_emails() -> frozenset[str]:
-    """Read owner admin emails from the local environment and user data dir."""
+    """Read owner admin emails from the local environment and user/roaming data dirs."""
     emails = _collect_admin_emails(os.environ.get("GAMEEDIT_ADMIN_EMAILS", ""))
-    try:
-        raw = (CONFIG.user_data_dir / ADMIN_EMAILS_FILENAME).read_text(encoding="utf-8-sig")
-        payload = json.loads(raw)
-    except (OSError, ValueError):
-        payload = None
-    if isinstance(payload, dict):
-        payload = payload.get("emails", [])
-    emails |= _collect_admin_emails(payload)
+    candidate_dirs = [CONFIG.user_data_dir]
+    roaming = get_roaming_data_dir()
+    if roaming != CONFIG.user_data_dir:
+        candidate_dirs.append(roaming)
+    for d in candidate_dirs:
+        try:
+            raw = (d / ADMIN_EMAILS_FILENAME).read_text(encoding="utf-8-sig")
+            payload = json.loads(raw)
+        except (OSError, ValueError):
+            payload = None
+        if isinstance(payload, dict):
+            payload = payload.get("emails", [])
+        emails |= _collect_admin_emails(payload)
     return frozenset(emails)
 
 
@@ -115,6 +120,7 @@ def sign_remote_config(private_seed: bytes, payload: dict[str, Any]) -> dict[str
         "revision": int(payload.get("revision") or 1),
         "updated_at": str(payload.get("updated_at") or datetime.now(timezone.utc).isoformat()),
         "hide_ads_for_pro": bool(payload.get("hide_ads_for_pro", True)),
+        "game_watcher_pro_only": bool(payload.get("game_watcher_pro_only", False)),
         "plans": list(payload.get("plans") or []),
         "ad_slots": list(payload.get("ad_slots") or []),
     }
@@ -190,6 +196,7 @@ def verify_remote_config(envelope: dict[str, Any], *, public_key: bytes) -> dict
         "revision": max(1, int(payload.get("revision") or 1)),
         "updated_at": str(payload.get("updated_at") or ""),
         "hide_ads_for_pro": bool(payload.get("hide_ads_for_pro", True)),
+        "game_watcher_pro_only": bool(payload.get("game_watcher_pro_only", False)),
         "plans": clean_plans,
         "ad_slots": clean_slots,
     }
@@ -293,12 +300,18 @@ class MonetizationService:
         else:
             dev_root = Path(__file__).resolve().parent.parent.parent
             exe_root = Path(sys.executable).resolve().parent.parent.parent
-            candidates = [
-                dev_root / "owner_tools" / "ed25519_private.key",
-                exe_root / "owner_tools" / "ed25519_private.key",
-                Path.cwd() / "owner_tools" / "ed25519_private.key",
-                self._dir / "owner_private.key",
-            ]
+            if getattr(sys, "frozen", False):
+                candidates = [
+                    exe_root / "owner_tools" / "ed25519_private.key",
+                    self._dir / "owner_private.key",
+                ]
+            else:
+                candidates = [
+                    dev_root / "owner_tools" / "ed25519_private.key",
+                    exe_root / "owner_tools" / "ed25519_private.key",
+                    Path.cwd() / "owner_tools" / "ed25519_private.key",
+                    self._dir / "owner_private.key",
+                ]
             self._private_key_file = next((c for c in candidates if c.exists()), candidates[0])
 
         self._config = self._load_config()
@@ -419,6 +432,7 @@ class MonetizationService:
                 or verified["plans"] != self._config.get("plans")
                 or verified["ad_slots"] != self._config.get("ad_slots")
                 or verified["hide_ads_for_pro"] != self._config.get("hide_ads_for_pro")
+                or verified.get("game_watcher_pro_only", False) != self._config.get("game_watcher_pro_only", False)
             )
             self._config = {
                 **self._config,
@@ -439,6 +453,10 @@ class MonetizationService:
             }
 
     # --- Public read & click handlers ---
+
+    def is_game_watcher_pro_only(self) -> bool:
+        with self._lock:
+            return bool(self._config.get("game_watcher_pro_only", False))
 
     def get_plans(self) -> list[dict[str, Any]]:
         with self._lock:
@@ -505,24 +523,68 @@ class MonetizationService:
 
     # --- Owner Admin Panel methods ---
 
+    def _write_key_log(self, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        trimmed = entries[:MAX_KEY_LOG_ITEMS]
+        atomic_write_text(
+            self._keys_log_file,
+            json.dumps(trimmed, ensure_ascii=False, indent=2),
+            restrict_acl=True,
+        )
+        return trimmed
+
     def _read_key_log(self) -> list[dict[str, Any]]:
         if not self._keys_log_file.exists():
             return []
         try:
             data = json.loads(self._keys_log_file.read_text(encoding="utf-8"))
-            return data if isinstance(data, list) else []
+            if not isinstance(data, list):
+                return []
+            # Keep only unused keys (purge legacy Owner self-activation spam and used keys)
+            cleaned = [
+                item
+                for item in data
+                if isinstance(item, dict)
+                and str(item.get("key") or "").strip()
+                and not item.get("used")
+                and str(item.get("note") or "").strip().lower() != "owner self-activation"
+            ]
+            if len(cleaned) != len(data):
+                try:
+                    self._write_key_log(cleaned)
+                except OSError:
+                    pass
+            return cleaned
         except (OSError, json.JSONDecodeError):
             return []
 
     def _append_key_log(self, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
         existing = self._read_key_log()
         merged = (entries + existing)[:MAX_KEY_LOG_ITEMS]
-        atomic_write_text(
-            self._keys_log_file,
-            json.dumps(merged, ensure_ascii=False, indent=2),
-            restrict_acl=True,
-        )
-        return merged
+        return self._write_key_log(merged)
+
+    def mark_key_used(self, key: str) -> list[dict[str, Any]]:
+        clean = str(key or "").strip()
+        if not clean:
+            return self._read_key_log()
+        with self._lock:
+            existing = self._read_key_log()
+            remaining = [item for item in existing if str(item.get("key") or "").strip() != clean]
+            if len(remaining) != len(existing):
+                return self._write_key_log(remaining)
+            return existing
+
+    def delete_issued_key(self, account: dict[str, Any] | None, key: str) -> list[dict[str, Any]]:
+        self.require_admin(account)
+        clean = str(key or "").strip()
+        with self._lock:
+            existing = self._read_key_log()
+            remaining = [item for item in existing if str(item.get("key") or "").strip() != clean]
+            return self._write_key_log(remaining)
+
+    def clear_issued_keys(self, account: dict[str, Any] | None) -> list[dict[str, Any]]:
+        self.require_admin(account)
+        with self._lock:
+            return self._write_key_log([])
 
     def _read_dpapi_seed(self) -> bytes | None:
         if not self._encrypted_key_file.is_file():
@@ -626,6 +688,7 @@ class MonetizationService:
                 "has_github_token": bool(pub_creds.get("github_token")),
                 "sync_info": dict(self._last_sync_info),
                 "hide_ads_for_pro": bool(self._config.get("hide_ads_for_pro", True)),
+                "game_watcher_pro_only": bool(self._config.get("game_watcher_pro_only", False)),
                 "plans": [dict(p) for p in self._config.get("plans", [])],
                 "ad_slots": [dict(s) for s in self._config.get("ad_slots", [])],
                 "issued_keys": self._read_key_log(),
@@ -649,6 +712,9 @@ class MonetizationService:
                 "revision": next_rev,
                 "remote_config_url": remote_url,
                 "hide_ads_for_pro": bool(payload.get("hide_ads_for_pro", self._config.get("hide_ads_for_pro", True))),
+                "game_watcher_pro_only": bool(
+                    payload.get("game_watcher_pro_only", self._config.get("game_watcher_pro_only", False))
+                ),
                 "plans": list(self._config.get("plans", [])),
                 "ad_slots": list(self._config.get("ad_slots", [])),
             }
@@ -798,6 +864,7 @@ class MonetizationService:
         email: str = "",
         count: int = 1,
         note: str = "",
+        record_in_log: bool = True,
     ) -> dict[str, Any]:
         self.require_admin(account)
         seed = self._read_private_seed()
@@ -817,5 +884,5 @@ class MonetizationService:
                     "created_at": now_iso,
                 }
             )
-        all_keys = self._append_key_log(created)
+        all_keys = self._append_key_log(created) if record_in_log else self._read_key_log()
         return {"created": created, "issued_keys": all_keys}

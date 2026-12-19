@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta
     http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';"
+    content="default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';"
   />
   <title>GameEdit — Esports Suite</title>
   <link rel="icon" type="image/svg+xml" href="assets/logos/logo_reticle.svg" />
@@ -29,9 +29,8 @@
       <div class="nav-section-label">Инструменты</div>
       <nav id="sidebar-nav" class="sidebar-nav" aria-label="Основные разделы"></nav>
 
-      <div class="sidebar-bottom-nav" id="sidebar-bottom-nav" aria-label="Настройки приложения"></div>
-
       <div class="sidebar-footer">
+        <button type="button" id="sidebar-watcher-pill" class="sidebar-watcher-pill hidden" title="Game Watcher — активная игра"></button>
         <div id="sidebar-ad-slot" class="hidden"></div>
         <button type="button" class="sidebar-pro-card" id="sidebar-pro-btn" title="GameEdit PRO — тарифы и активация ключа">
           <span class="sidebar-pro-star">★</span>
@@ -47,7 +46,23 @@
             <div class="account-sub" id="sidebar-account-tag">Вход / Регистрация</div>
           </span>
         </button>
-        <div class="sidebar-version" id="sidebar-version">v1.1.0 · GameEdit</div>
+        <div class="sidebar-bottom-nav" id="sidebar-bottom-nav" aria-label="Настройки приложения"></div>
+        <button
+          type="button"
+          class="sidebar-update-btn"
+          id="sidebar-update-btn"
+          title="Проверить и установить обновление GameEdit без сетапа"
+        >
+          <span class="sidebar-update-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <polyline points="21 3 21 9 15 9"/>
+            </svg>
+          </span>
+          <span class="sidebar-version-text" id="sidebar-version-text">v1.1.0</span>
+          <span class="sidebar-update-sep">·</span>
+          <span class="sidebar-update-label" id="sidebar-update-label">Обновить</span>
+        </button>
       </div>
     </aside>
 

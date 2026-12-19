@@ -180,3 +180,101 @@ def test_new_formats_rust_tarkov_minecraft_and_all_14_games_4_tiers(tmp_path: Pa
             assert applied["profile"] == profile
             assert applied["applied_settings"] >= 5
         optimizer.restore(game_id)
+
+
+def test_custom_config_folder_auto_descends_persists_and_resets(tmp_path: Path) -> None:
+    # Simulate CS2 installed on a custom drive/folder (user selects game root folder)
+    cs2_root = tmp_path / "Games" / "Counter-Strike Global Offensive"
+    cs2_cfg = cs2_root / "game" / "csgo" / "cfg"
+    cs2_cfg.mkdir(parents=True)
+
+    # Simulate Rust on custom folder with client.cfg
+    rust_root = tmp_path / "Games" / "Rust"
+    rust_cfg = rust_root / "cfg"
+    rust_cfg.mkdir(parents=True)
+    (rust_cfg / "client.cfg").write_text('graphics.quality "5"\n', encoding="utf-8")
+
+    picked_target: list[str | None] = [str(cs2_root)]
+
+    def fake_folder_dialog(_initial: str) -> str | None:
+        return picked_target[0]
+
+    optimizer = GameAutoOptimizer(backup_root=tmp_path / "backups")
+    bridge = AppBridge(
+        store=LocalStore(data_dir=tmp_path / "store"),
+        game_optimizer=optimizer,
+        open_folder_dialog_handler=fake_folder_dialog,
+    )
+
+    # 1. Pick CS2 root folder -> auto-descends to game/csgo/cfg and detects autoexec.cfg
+    pick_res = bridge.pick_game_config_folder({"game_id": "cs2"})
+    assert pick_res["ok"] is True
+    assert pick_res["data"]["cancelled"] is False
+    assert Path(pick_res["data"]["path"]).resolve() == cs2_cfg.resolve()
+    assert pick_res["data"]["status"]["config_dir_source"] == "custom"
+    assert pick_res["data"]["status"]["config_dir_exists"] is True
+    assert any(p.endswith("autoexec.cfg") for p in pick_res["data"]["status"]["files"])
+
+    # 2. Persistence across new optimizer instance
+    optimizer2 = GameAutoOptimizer(backup_root=tmp_path / "backups")
+    st2 = optimizer2.get_status("cs2")
+    assert Path(st2["config_dir"]).resolve() == cs2_cfg.resolve()
+    assert st2["config_dir_source"] == "custom"
+
+    # 3. Direct set_game_config_folder for Rust -> descends into cfg/ and finds client.cfg
+    rust_res = bridge.set_game_config_folder({"game_id": "rust", "path": str(rust_root)})
+    assert rust_res["ok"] is True
+    assert Path(rust_res["data"]["path"]).resolve() == rust_cfg.resolve()
+    assert rust_res["data"]["status"]["detected"] is True
+    assert any(p.endswith("client.cfg") for p in rust_res["data"]["status"]["files"])
+
+    # 4. Cancellation returns cancelled=True cleanly
+    picked_target[0] = None
+    cancel_res = bridge.pick_game_config_folder({"game_id": "cs2"})
+    assert cancel_res["ok"] is True
+    assert cancel_res["data"]["cancelled"] is True
+
+    # 5. Reset clears custom folder override
+    reset_res = bridge.reset_game_config_folder({"game_id": "rust"})
+    assert reset_res["ok"] is True
+    assert reset_res["data"]["status"]["config_dir_source"] != "custom"
+
+    # 6. Security: rejects system folder and non-existent path
+    bad_missing = bridge.set_game_config_folder({"game_id": "cs2", "path": str(tmp_path / "nope")})
+    assert bad_missing["ok"] is False
+    bad_sys = bridge.set_game_config_folder({"game_id": "cs2", "path": r"C:\Windows"})
+    assert bad_sys["ok"] is False
+
+
+def test_cs2_v16_videocfg_keys_are_patched_for_all_profiles(tmp_path: Path) -> None:
+    video_txt = tmp_path / "cs2_video.txt"
+    video_txt.write_text(
+        '"video.cfg"\n'
+        "{\n"
+        '\t"Version"\t\t"16"\n'
+        '\t"setting.mat_vsync"\t\t"1"\n'
+        '\t"setting.msaa_samples"\t\t"8"\n'
+        '\t"setting.videocfg_shadow_quality"\t\t"3"\n'
+        '\t"setting.videocfg_texture_detail"\t\t"2"\n'
+        '\t"setting.videocfg_particle_detail"\t\t"3"\n'
+        '\t"setting.videocfg_ao_detail"\t\t"2"\n'
+        '\t"setting.videocfg_fsr_detail"\t\t"0"\n'
+        "}\n",
+        encoding="utf-8",
+    )
+    optimizer = GameAutoOptimizer(backup_root=tmp_path / "backups")
+
+    res_low = optimizer.apply("cs2", profile="low", custom_file=str(video_txt))
+    assert res_low["applied_settings"] >= 12
+    low_txt = video_txt.read_text(encoding="utf-8")
+    assert '"setting.videocfg_shadow_quality"\t\t"0"' in low_txt
+    assert '"setting.videocfg_fsr_detail"\t\t"4"' in low_txt
+    assert '"setting.msaa_samples"\t\t"0"' in low_txt
+
+    optimizer.apply("cs2", profile="high", custom_file=str(video_txt))
+    high_txt = video_txt.read_text(encoding="utf-8")
+    assert '"setting.msaa_samples"\t\t"4"' in high_txt
+    assert '"setting.videocfg_shadow_quality"\t\t"2"' in high_txt
+    assert '"setting.videocfg_texture_detail"\t\t"2"' in high_txt
+    assert '"setting.videocfg_ao_detail"\t\t"1"' in high_txt
+    assert '"setting.videocfg_fsr_detail"\t\t"0"' in high_txt

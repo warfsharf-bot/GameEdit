@@ -178,7 +178,13 @@ export function createAdminView(store) {
               issued.length > 0
                 ? `
                 <div style="margin-top:18px;border-top:1px solid var(--border-subtle);padding-top:14px">
-                  <div class="card-caption" style="margin-bottom:8px;font-weight:700">Последние выданные ключи (${issued.length})</div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap">
+                    <div>
+                      <div class="card-caption" style="font-weight:700;color:var(--text-primary)">Неиспользуемые ключи (${issued.length})</div>
+                      <div class="card-caption">Активированные ключи и самоактивация владельца автоматически убираются из списка</div>
+                    </div>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-adm-clear-keys">Очистить все</button>
+                  </div>
                   <table class="data-table">
                     <thead>
                       <tr>
@@ -191,7 +197,6 @@ export function createAdminView(store) {
                     </thead>
                     <tbody>
                       ${issued
-                        .slice(0, 10)
                         .map(
                           (row) => `
                           <tr>
@@ -199,8 +204,9 @@ export function createAdminView(store) {
                             <td>${escapeHtml(row.email || "Любой")}</td>
                             <td style="color:var(--text-secondary)">${escapeHtml(row.note || "—")}</td>
                             <td style="font-family:var(--font-mono);font-size:11.5px">${escapeHtml(row.key.slice(0, 18))}…${escapeHtml(row.key.slice(-6))}</td>
-                            <td style="text-align:right">
+                            <td style="text-align:right;white-space:nowrap">
                               <button type="button" class="btn btn-ghost btn-sm" data-copy-key="${escapeHtml(row.key)}">Копировать</button>
+                              <button type="button" class="btn btn-ghost btn-sm" data-del-key="${escapeHtml(row.key)}" title="Удалить ключ из списка неиспользуемых">Удалить</button>
                             </td>
                           </tr>
                         `
@@ -271,10 +277,16 @@ export function createAdminView(store) {
                   Настройте текст, кнопку, цвет акцента и партнёрскую ссылку для каждого рекламного места
                 </div>
               </div>
-              <label class="toggle-label">
-                <input type="checkbox" id="adm-hide-ads-pro" ${dashboard.hide_ads_for_pro ? "checked" : ""} />
-                Скрывать рекламу в PRO
-              </label>
+              <div class="btn-row" style="gap:16px">
+                <label class="toggle-label">
+                  <input type="checkbox" id="adm-hide-ads-pro" ${dashboard.hide_ads_for_pro ? "checked" : ""} />
+                  Скрывать рекламу в PRO
+                </label>
+                <label class="toggle-label" title="Если включено, фоновая автоматизация Game Watcher требует GameEdit PRO">
+                  <input type="checkbox" id="adm-gw-pro-only" ${dashboard.game_watcher_pro_only ? "checked" : ""} />
+                  Game Watcher только для PRO
+                </label>
+              </div>
             </div>
 
             <div class="stack-md">
@@ -459,6 +471,33 @@ export function createAdminView(store) {
         });
       });
 
+      root.querySelectorAll("[data-del-key]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const key = btn.dataset.delKey;
+          try {
+            const res = await api.adminDeleteIssuedKey(key);
+            dashboard.issued_keys = res.issued_keys || [];
+            lastMinted = lastMinted.filter((x) => x.key !== key);
+            render();
+            showToast("Ключ удалён из списка");
+          } catch (err) {
+            showToast(err.message);
+          }
+        });
+      });
+
+      root.querySelector("#btn-adm-clear-keys")?.addEventListener("click", async () => {
+        try {
+          const res = await api.adminClearIssuedKeys();
+          dashboard.issued_keys = res.issued_keys || [];
+          lastMinted = [];
+          render();
+          showToast("Список неиспользуемых ключей очищен");
+        } catch (err) {
+          showToast(err.message);
+        }
+      });
+
       async function saveAllConfig() {
         const updatedPlans = plans.map((orig) => {
           const row = root.querySelector(`[data-plan-row="${CSS.escape(orig.id)}"]`);
@@ -489,11 +528,13 @@ export function createAdminView(store) {
         });
 
         const hideAdsForPro = Boolean(root.querySelector("#adm-hide-ads-pro")?.checked);
+        const gameWatcherProOnly = Boolean(root.querySelector("#adm-gw-pro-only")?.checked);
         const remoteConfigUrl = (root.querySelector("#adm-remote-url")?.value || "").trim();
 
         try {
           const res = await api.adminSaveConfig({
             hide_ads_for_pro: hideAdsForPro,
+            game_watcher_pro_only: gameWatcherProOnly,
             remote_config_url: remoteConfigUrl,
             plans: updatedPlans,
             ad_slots: updatedSlots,

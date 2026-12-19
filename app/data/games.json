@@ -92,7 +92,7 @@
     "ads_supported": true,
     "color": "#f97316",
     "popular": true,
-    "notes": "Шкала совпадает с Call of Duty и Marvel Rivals (CS2 × 3.333).",
+    "notes": "Шкала совпадает с Call of Duty и Destiny 2 (CS2 × 3.333).",
     "aliases": ["ow", "ow2", "овервотч"]
   },
   {
@@ -198,10 +198,10 @@
     "category": "Геройский шутер",
     "engine": "Unreal Engine 5",
     "formula": "linear",
-    "yaw": 0.0066,
+    "yaw": 0.0175,
     "min_sens": 0.01,
     "max_sens": 20.0,
-    "default_sens": 2.5,
+    "default_sens": 1.6,
     "decimals": 2,
     "unit": "",
     "default_fov": 90,
@@ -212,7 +212,7 @@
     "ads_supported": false,
     "color": "#e11d48",
     "popular": true,
-    "notes": "Использует ту же шкалу yaw (0.0066), что и Overwatch 2.",
+    "notes": "Шкала yaw 0.0175 (ровно VALORANT × 4, или CS2 × 1.257).",
     "aliases": ["марвел", "rivals"]
   },
   {
@@ -222,7 +222,7 @@
     "category": "Арена-шутер",
     "engine": "Unreal Engine 5",
     "formula": "linear",
-    "yaw": 0.0066,
+    "yaw": 0.001,
     "min_sens": 1.0,
     "max_sens": 100.0,
     "default_sens": 35.0,
@@ -236,7 +236,7 @@
     "ads_supported": true,
     "color": "#d946ef",
     "popular": false,
-    "notes": "Линейная шкала (yaw 0.0066).",
+    "notes": "Линейная шкала yaw 0.001 (CS2 × 22, VALORANT × 70).",
     "aliases": ["финалс"]
   },
   {

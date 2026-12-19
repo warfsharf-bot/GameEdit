@@ -460,3 +460,215 @@ def test_config_works_without_yookassa_and_rejects_mismatched_key(tmp_path: Path
     assert cfg.enable_stars is True
     assert cfg.has_yookassa is False
     assert cfg.has_sbp is False
+
+
+def test_tribute_webhook_hmac_auto_delivery_delayed_email_and_idempotency(tmp_path: Path) -> None:
+    import hashlib
+    import hmac
+    from telegram_bot.webhooks import PaymentWebhookProcessor
+
+    seed, pub = ed25519.generate_keypair()
+    api_key = "trbt_secret_test_key_123"
+    cfg = BotConfig(
+        bot_token="123456:TEST_TOKEN",
+        private_seed=seed,
+        admin_ids=frozenset({90001}),
+        support_contact="@gameedit_support",
+        db_path=tmp_path / "bot.sqlite3",
+        plans=build_default_plans(monthly_rub=50, yearly_rub=500, lifetime_rub=1000),
+        enable_stars=False,
+        tribute_api_key=api_key,
+        tribute_urls={"pro_yearly": "https://t.me/tribute/app?startapp=p_yearly"},
+        tribute_product_map={"prod_yearly_99": "pro_yearly"},
+    )
+    db = BotDatabase(cfg.db_path)
+    api = FakeTelegramAPI()
+    router = GameEditBotRouter(cfg, db, api)
+    proc = PaymentWebhookProcessor(cfg, db, api)
+
+    try:
+        # 1. Invalid signature rejected with 401
+        raw_bad = json.dumps({"name": "new_digital_product", "payload": {}}).encode("utf-8")
+        code, body = proc.process_tribute(raw_bad, {"trbt-signature": "deadbeef"})
+        assert code == 401
+        assert body["error"] == "invalid_signature"
+
+        # 2. Buyer entered email in bot first -> instant key delivery via Tribute webhook
+        buyer_id = 777001
+        db.upsert_user(buyer_id, username="tribute_buyer")
+        db.update_user_state(buyer_id, state="awaiting_payment", selected_plan="pro_yearly", pending_email="trb.user@gmail.com")
+
+        event = {
+            "name": "new_digital_product",
+            "payload": {
+                "order_id": "trb_ord_001",
+                "product_id": "prod_yearly_99",
+                "telegram_user_id": buyer_id,
+                "telegram_username": "tribute_buyer",
+                "amount": 50000,
+                "currency": "RUB",
+            },
+        }
+        raw = json.dumps(event).encode("utf-8")
+        sig = hmac.new(api_key.encode("utf-8"), raw, hashlib.sha256).hexdigest()
+
+        code, body = proc.process_tribute(raw, {"trbt-signature": sig})
+        assert code == 200
+        assert body["status"] == "paid"
+        assert body["delivered_telegram"] is True
+
+        buyer_msgs = [m for m in api.all_of("sendMessage") if m["chat_id"] == buyer_id]
+        key = next(
+            w for w in buyer_msgs[-1]["text"].replace("<code>", " ").replace("</code>", " ").split()
+            if w.startswith("GEPRO-")
+        )
+        claims = verify_license_key(key, public_key=pub, active_email="trb.user@gmail.com")
+        assert claims["plan"] == "pro_yearly"
+
+        # 3. Duplicate webhook is idempotent (no second key minted)
+        code2, body2 = proc.process_tribute(raw, {"trbt-signature": sig})
+        assert code2 == 200
+        assert body2["duplicate"] is True
+
+        # 4. Direct Tribute buyer WITHOUT saved email -> bot prompts for email -> buyer replies -> instant key!
+        buyer2 = 777002
+        event2 = {
+            "name": "new_digital_product",
+            "payload": {
+                "order_id": "trb_ord_002",
+                "product_id": "prod_yearly_99",
+                "telegram_user_id": buyer2,
+                "telegram_username": "direct_buyer",
+                "amount": 50000,
+                "currency": "RUB",
+            },
+        }
+        raw2 = json.dumps(event2).encode("utf-8")
+        sig2 = hmac.new(api_key.encode("utf-8"), raw2, hashlib.sha256).hexdigest()
+        code3, body3 = proc.process_tribute(raw2, {"trbt-signature": sig2})
+        assert code3 == 200
+        assert body3["status"] == "paid_awaiting_email"
+
+        # Buyer sends Google email to bot
+        router.handle_update(
+            {
+                "message": {
+                    "chat": {"id": buyer2, "type": "private"},
+                    "from": {"id": buyer2, "username": "direct_buyer"},
+                    "text": "delayed.buyer@gmail.com",
+                }
+            }
+        )
+        b2_msgs = [m for m in api.all_of("sendMessage") if m["chat_id"] == buyer2]
+        key2 = next(
+            w for w in b2_msgs[-1]["text"].replace("<code>", " ").replace("</code>", " ").split()
+            if w.startswith("GEPRO-")
+        )
+        assert verify_license_key(key2, public_key=pub, active_email="delayed.buyer@gmail.com")["plan"] == "pro_yearly"
+    finally:
+        db.close()
+
+
+def test_lava_top_webhook_http_server_and_claim_command(tmp_path: Path) -> None:
+    import urllib.request
+    from telegram_bot.webhooks import PaymentWebhookProcessor, WebhookServer
+
+    seed, pub = ed25519.generate_keypair()
+    secret = "lava_wh_secret_xyz"
+    cfg = BotConfig(
+        bot_token="123456:TEST_TOKEN",
+        private_seed=seed,
+        admin_ids=frozenset({90001}),
+        support_contact="@gameedit_support",
+        db_path=tmp_path / "bot.sqlite3",
+        plans=build_default_plans(monthly_rub=50, yearly_rub=500, lifetime_rub=1000),
+        enable_stars=False,
+        lava_webhook_secret=secret,
+        lava_urls={"pro_lifetime": "https://app.lava.top/products/ge-lifetime"},
+        lava_offer_map={"offer_life_777": "pro_lifetime"},
+    )
+    db = BotDatabase(cfg.db_path)
+    api = FakeTelegramAPI()
+    router = GameEditBotRouter(cfg, db, api)
+    proc = PaymentWebhookProcessor(cfg, db, api)
+    server = WebhookServer(proc, host="127.0.0.1", port=0)
+
+    try:
+        host, port = server.start()
+
+        # Health check
+        with urllib.request.urlopen(f"http://{host}:{port}/health", timeout=3) as resp:
+            assert resp.status == 200
+            assert json.loads(resp.read().decode("utf-8"))["ok"] is True
+
+        # Web purchase via Lava.top (buyer hasn't talked to bot yet)
+        payload = json.dumps(
+            {
+                "eventType": "payment.success",
+                "contractId": "lava_contract_999",
+                "status": "completed",
+                "amount": 1000,
+                "currency": "RUB",
+                "product": {"id": "offer_life_777", "title": "GameEdit PRO Lifetime"},
+                "buyer": {"email": "web.buyer@gmail.com"},
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            f"http://{host}:{port}/webhook/lava",
+            data=payload,
+            method="POST",
+            headers={"Content-Type": "application/json", "X-Api-Key": secret},
+        )
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            assert resp.status == 200
+            res = json.loads(resp.read().decode("utf-8"))
+            assert res["ok"] is True
+            assert res["status"] == "paid"
+            assert res["delivered_telegram"] is False
+
+        # Unauthenticated /claim without contractId proof MUST NOT disclose or attach order
+        attacker_id = 888999
+        router.handle_update(
+            {
+                "message": {
+                    "chat": {"id": attacker_id, "type": "private"},
+                    "from": {"id": attacker_id, "username": "attacker"},
+                    "text": "/claim web.buyer@gmail.com",
+                }
+            }
+        )
+        assert "GEPRO-" not in api.last("sendMessage")["text"]
+
+        # Buyer opens Telegram bot and claims their web-purchased key with email + contractId proof
+        tg_buyer = 888001
+        router.handle_update(
+            {
+                "message": {
+                    "chat": {"id": tg_buyer, "type": "private"},
+                    "from": {"id": tg_buyer, "username": "web_gamer"},
+                    "text": "/claim web.buyer@gmail.com lava_contract_999",
+                }
+            }
+        )
+        claim_text = api.last("sendMessage")["text"]
+        key = next(
+            w for w in claim_text.replace("<code>", " ").replace("</code>", " ").split()
+            if w.startswith("GEPRO-")
+        )
+        claims = verify_license_key(key, public_key=pub, active_email="web.buyer@gmail.com")
+        assert claims["is_lifetime"] is True
+
+        # Another Telegram user CANNOT steal or view an already-attached order even with contractId
+        router.handle_update(
+            {
+                "message": {
+                    "chat": {"id": attacker_id, "type": "private"},
+                    "from": {"id": attacker_id, "username": "attacker"},
+                    "text": "/claim web.buyer@gmail.com lava_contract_999",
+                }
+            }
+        )
+        assert "GEPRO-" not in api.last("sendMessage")["text"]
+    finally:
+        server.stop()
+        db.close()

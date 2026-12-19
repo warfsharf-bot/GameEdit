@@ -75,11 +75,11 @@ class ProfilesModule:
         }
         return json.dumps(payload, ensure_ascii=False, indent=2)
 
-    def import_presets_json(self, raw_json: str) -> dict[str, Any]:
+    def import_presets_json(self, raw_json: str, *, max_total: int | None = None) -> dict[str, Any]:
         validate_json_import_size(raw_json)
         parsed = json.loads(raw_json)
         items = parsed.get("presets", []) if isinstance(parsed, dict) else parsed
         if not isinstance(items, list):
             raise ValueError("Некорректный формат JSON для импорта пресетов.")
-        added = self._store.import_presets(items)
+        added = self._store.import_presets(items, max_total=max_total)
         return {"added": added, "presets": self._store.list_presets()}

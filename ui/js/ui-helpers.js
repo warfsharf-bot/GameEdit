@@ -1,5 +1,7 @@
 /** Shared UI helpers: icons, escaping, toasts, modals, searchable game picker. */
 
+import { renderBannerSvg } from "./banners.js";
+
 export function escapeHtml(value) {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -21,10 +23,14 @@ const ICONS = {
   gamepad: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="15" y1="13" x2="15.01" y2="13"/><line x1="18" y1="11" x2="18.01" y2="11"/><rect x="2" y="6" width="20" height="12" rx="4"/></svg>`,
   target: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>`,
   shield: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>`,
+  mouse: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="6"/><line x1="12" y1="6" x2="12" y2="10"/></svg>`,
   settings: `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
 };
 
-export function renderSectionHero({ banner, eyebrow, title, description, chips = [] }) {
+export function renderSectionHero({ banner, eyebrow = "", title, description, chips = [] }) {
+  const eyebrowHtml = eyebrow
+    ? `<span class="section-hero-eyebrow">${escapeHtml(eyebrow)}</span>`
+    : "";
   const chipsHtml = chips.length
     ? `<div class="section-hero-chips">${chips
         .map((c) => `<span class="hero-chip">${escapeHtml(c)}</span>`)
@@ -32,10 +38,10 @@ export function renderSectionHero({ banner, eyebrow, title, description, chips =
     : "";
   return `
     <section class="section-hero">
-      <img class="section-hero-bg" src="${escapeHtml(banner)}" alt="" aria-hidden="true" />
+      ${renderBannerSvg(banner, "section-hero-bg")}
       <div class="section-hero-scrim"></div>
       <div class="section-hero-content">
-        <span class="section-hero-eyebrow">${escapeHtml(eyebrow)}</span>
+        ${eyebrowHtml}
         <h2 class="section-hero-title">${escapeHtml(title)}</h2>
         <p class="section-hero-desc">${escapeHtml(description)}</p>
       </div>

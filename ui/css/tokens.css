@@ -1,7 +1,8 @@
-/* === GameEdit Multi-Theme Design Tokens (6 Curated Esports Themes) === */
+/* === GameEdit Multi-Theme Design Tokens (7 Curated Themes + Full Customizer) === */
 
 :root,
 :root[data-theme="cyber_cyan"] {
+  color-scheme: dark;
   --bg-app: #070a12;
   --bg-sidebar: #0a0f1c;
   --bg-topbar: rgba(9, 13, 24, 0.78);
@@ -30,6 +31,22 @@
   --glow-bg-1: rgba(56, 189, 248, 0.13);
   --glow-bg-2: rgba(129, 140, 248, 0.11);
 
+  --banner-bg-1: #09111f;
+  --banner-bg-2: #0f1d38;
+  --banner-bg-3: #171232;
+  --banner-scrim-start: rgba(6, 9, 17, 0.94);
+  --banner-scrim-mid: rgba(6, 9, 17, 0.72);
+  --banner-scrim-end: rgba(6, 9, 17, 0.18);
+  --banner-title: #ffffff;
+  --banner-title-shadow: 0 2px 16px rgba(0, 0, 0, 0.6);
+  --banner-desc: #cbd5e1;
+  --banner-chip-bg: rgba(8, 12, 22, 0.72);
+  --banner-chip-border: rgba(255, 255, 255, 0.15);
+  --banner-chip-text: #f8fafc;
+  --banner-panel-fill: rgba(15, 23, 42, 0.85);
+  --banner-dot-core: #ffffff;
+  --banner-art-opacity: 0.95;
+
   --success: #22c55e;
   --success-soft: rgba(34, 197, 94, 0.15);
   --warning: #f59e0b;
@@ -47,6 +64,56 @@
 
   --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: "Cascadia Code", "Consolas", ui-monospace, monospace;
+}
+
+/* Pure Dark / OLED Monochrome Theme */
+:root[data-theme="obsidian_dark"] {
+  --bg-app: #060608;
+  --bg-sidebar: #0b0b0e;
+  --bg-topbar: rgba(11, 11, 14, 0.84);
+  --bg-surface: #121216;
+  --bg-surface-elevated: #1b1b22;
+  --bg-input: #0d0d11;
+  --bg-code: #050507;
+  --bg-dropdown: #16161c;
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --glass-highlight: rgba(255, 255, 255, 0.055);
+
+  --border-subtle: rgba(255, 255, 255, 0.085);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --border-accent: rgba(228, 228, 231, 0.36);
+
+  --text-primary: #fafafa;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --btn-primary-text: #09090b;
+
+  --accent: #e4e4e7;
+  --accent-strong: #a1a1aa;
+  --accent-secondary: #71717a;
+  --accent-soft: rgba(228, 228, 231, 0.12);
+  --accent-glow: rgba(255, 255, 255, 0.18);
+  --glow-bg-1: rgba(255, 255, 255, 0.045);
+  --glow-bg-2: rgba(161, 161, 170, 0.04);
+
+  --banner-bg-1: #09090b;
+  --banner-bg-2: #141418;
+  --banner-bg-3: #1c1c22;
+  --banner-scrim-start: rgba(6, 6, 8, 0.94);
+  --banner-scrim-mid: rgba(6, 6, 8, 0.72);
+  --banner-scrim-end: rgba(6, 6, 8, 0.18);
+  --banner-title: #ffffff;
+  --banner-title-shadow: 0 2px 16px rgba(0, 0, 0, 0.65);
+  --banner-desc: #d4d4d8;
+  --banner-chip-bg: rgba(12, 12, 16, 0.78);
+  --banner-chip-border: rgba(255, 255, 255, 0.14);
+  --banner-chip-text: #fafafa;
+  --banner-panel-fill: rgba(18, 18, 24, 0.88);
+  --banner-dot-core: #ffffff;
+  --banner-art-opacity: 0.92;
+
+  --shadow-card: 0 16px 40px rgba(0, 0, 0, 0.56);
+  --shadow-dropdown: 0 24px 54px rgba(0, 0, 0, 0.78);
 }
 
 :root[data-theme="crimson_esports"] {
@@ -77,6 +144,22 @@
   --accent-glow: rgba(251, 59, 92, 0.36);
   --glow-bg-1: rgba(251, 59, 92, 0.14);
   --glow-bg-2: rgba(249, 115, 22, 0.1);
+
+  --banner-bg-1: #12080d;
+  --banner-bg-2: #24101a;
+  --banner-bg-3: #2a1410;
+  --banner-scrim-start: rgba(13, 7, 10, 0.94);
+  --banner-scrim-mid: rgba(13, 7, 10, 0.7);
+  --banner-scrim-end: rgba(13, 7, 10, 0.18);
+  --banner-title: #fff5f7;
+  --banner-title-shadow: 0 2px 16px rgba(0, 0, 0, 0.65);
+  --banner-desc: #e2c2cb;
+  --banner-chip-bg: rgba(22, 10, 16, 0.78);
+  --banner-chip-border: rgba(251, 59, 92, 0.28);
+  --banner-chip-text: #fff5f7;
+  --banner-panel-fill: rgba(27, 14, 21, 0.86);
+  --banner-dot-core: #fff5f7;
+  --banner-art-opacity: 0.95;
 }
 
 :root[data-theme="hyper_violet"] {
@@ -107,6 +190,22 @@
   --accent-glow: rgba(168, 85, 247, 0.38);
   --glow-bg-1: rgba(168, 85, 247, 0.16);
   --glow-bg-2: rgba(236, 72, 153, 0.11);
+
+  --banner-bg-1: #0b071b;
+  --banner-bg-2: #191038;
+  --banner-bg-3: #28102d;
+  --banner-scrim-start: rgba(8, 6, 20, 0.94);
+  --banner-scrim-mid: rgba(8, 6, 20, 0.72);
+  --banner-scrim-end: rgba(8, 6, 20, 0.18);
+  --banner-title: #faf5ff;
+  --banner-title-shadow: 0 2px 16px rgba(0, 0, 0, 0.65);
+  --banner-desc: #d8c7f3;
+  --banner-chip-bg: rgba(16, 10, 34, 0.78);
+  --banner-chip-border: rgba(192, 132, 252, 0.28);
+  --banner-chip-text: #faf5ff;
+  --banner-panel-fill: rgba(21, 14, 46, 0.86);
+  --banner-dot-core: #faf5ff;
+  --banner-art-opacity: 0.95;
 }
 
 :root[data-theme="emerald_tactical"] {
@@ -137,6 +236,22 @@
   --accent-glow: rgba(16, 185, 129, 0.34);
   --glow-bg-1: rgba(16, 185, 129, 0.14);
   --glow-bg-2: rgba(6, 182, 212, 0.1);
+
+  --banner-bg-1: #06120e;
+  --banner-bg-2: #0c241d;
+  --banner-bg-3: #0a2029;
+  --banner-scrim-start: rgba(5, 12, 10, 0.94);
+  --banner-scrim-mid: rgba(5, 12, 10, 0.7);
+  --banner-scrim-end: rgba(5, 12, 10, 0.16);
+  --banner-title: #ecfdf5;
+  --banner-title-shadow: 0 2px 16px rgba(0, 0, 0, 0.65);
+  --banner-desc: #b7dbd0;
+  --banner-chip-bg: rgba(7, 20, 16, 0.78);
+  --banner-chip-border: rgba(52, 211, 153, 0.28);
+  --banner-chip-text: #ecfdf5;
+  --banner-panel-fill: rgba(11, 27, 22, 0.86);
+  --banner-dot-core: #ecfdf5;
+  --banner-art-opacity: 0.95;
 }
 
 :root[data-theme="solar_amber"] {
@@ -167,9 +282,26 @@
   --accent-glow: rgba(245, 158, 11, 0.35);
   --glow-bg-1: rgba(245, 158, 11, 0.13);
   --glow-bg-2: rgba(234, 88, 12, 0.11);
+
+  --banner-bg-1: #120d07;
+  --banner-bg-2: #241a0d;
+  --banner-bg-3: #2a170c;
+  --banner-scrim-start: rgba(12, 10, 7, 0.94);
+  --banner-scrim-mid: rgba(12, 10, 7, 0.72);
+  --banner-scrim-end: rgba(12, 10, 7, 0.18);
+  --banner-title: #fffbeb;
+  --banner-title-shadow: 0 2px 16px rgba(0, 0, 0, 0.65);
+  --banner-desc: #e2cfb3;
+  --banner-chip-bg: rgba(22, 16, 9, 0.78);
+  --banner-chip-border: rgba(251, 191, 36, 0.28);
+  --banner-chip-text: #fffbeb;
+  --banner-panel-fill: rgba(27, 20, 12, 0.86);
+  --banner-dot-core: #fffbeb;
+  --banner-art-opacity: 0.95;
 }
 
 :root[data-theme="arctic_frost"] {
+  color-scheme: light;
   --bg-app: #edf2f9;
   --bg-sidebar: #ffffff;
   --bg-topbar: rgba(255, 255, 255, 0.84);
@@ -197,6 +329,22 @@
   --accent-glow: rgba(2, 132, 199, 0.25);
   --glow-bg-1: rgba(56, 189, 248, 0.14);
   --glow-bg-2: rgba(99, 102, 241, 0.1);
+
+  --banner-bg-1: #f8fbff;
+  --banner-bg-2: #e6f0fb;
+  --banner-bg-3: #e7e8fb;
+  --banner-scrim-start: rgba(255, 255, 255, 0.92);
+  --banner-scrim-mid: rgba(244, 248, 255, 0.72);
+  --banner-scrim-end: rgba(244, 248, 255, 0.14);
+  --banner-title: #0f172a;
+  --banner-title-shadow: none;
+  --banner-desc: #334155;
+  --banner-chip-bg: rgba(255, 255, 255, 0.82);
+  --banner-chip-border: rgba(15, 23, 42, 0.14);
+  --banner-chip-text: #0f172a;
+  --banner-panel-fill: rgba(255, 255, 255, 0.88);
+  --banner-dot-core: #0f172a;
+  --banner-art-opacity: 0.9;
 
   --shadow-card: 0 8px 26px rgba(15, 23, 42, 0.07);
   --shadow-dropdown: 0 18px 42px rgba(15, 23, 42, 0.14);

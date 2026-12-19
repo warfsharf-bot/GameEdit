@@ -3,46 +3,76 @@
  * with transparent HTTP fallback for `--web` dev mode.
  */
 
-function waitForPyWebView(timeoutMs = 1500) {
+function isPyWebViewReady(method = "get_bootstrap") {
+  return Boolean(
+    window.pywebview &&
+      window.pywebview.api &&
+      typeof window.pywebview.api[method] === "function"
+  );
+}
+
+function waitForPyWebView(timeoutMs = 8000, method = "get_bootstrap") {
   return new Promise((resolve) => {
-    if (window.pywebview && window.pywebview.api) {
+    if (isPyWebViewReady(method)) {
       resolve(true);
       return;
     }
     let settled = false;
-    const onReady = () => {
+    const finish = (ok) => {
       if (!settled) {
         settled = true;
-        resolve(true);
+        clearInterval(poll);
+        window.removeEventListener("pywebviewready", onReady);
+        resolve(ok);
       }
     };
-    window.addEventListener("pywebviewready", onReady, { once: true });
-    setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        resolve(Boolean(window.pywebview && window.pywebview.api));
+    const onReady = () => {
+      if (isPyWebViewReady(method)) {
+        finish(true);
       }
+    };
+    window.addEventListener("pywebviewready", onReady);
+    const poll = setInterval(() => {
+      if (isPyWebViewReady(method)) {
+        finish(true);
+      }
+    }, 40);
+    setTimeout(() => {
+      finish(isPyWebViewReady(method));
     }, timeoutMs);
   });
 }
 
-let isDesktopReady = null;
+let initialTransportCheck = null;
 
-async function ensureTransport() {
-  if (isDesktopReady === null) {
-    isDesktopReady = await waitForPyWebView();
+async function ensureTransport(method = "get_bootstrap") {
+  if (isPyWebViewReady(method)) {
+    return true;
   }
-  return isDesktopReady;
+  if (initialTransportCheck === null) {
+    initialTransportCheck = waitForPyWebView(8000, "get_bootstrap");
+  }
+  await initialTransportCheck;
+  if (isPyWebViewReady(method)) {
+    return true;
+  }
+  // If PyWebView object exists (desktop mode), never fall back to HTTP POST (405 on static server)
+  if (window.pywebview) {
+    return waitForPyWebView(4000, method);
+  }
+  return false;
 }
 
 async function invoke(method, payload = undefined) {
-  const desktop = await ensureTransport();
+  const desktop = await ensureTransport(method);
   let response;
 
-  if (desktop && window.pywebview && window.pywebview.api && typeof window.pywebview.api[method] === "function") {
+  if (desktop && isPyWebViewReady(method)) {
     response = payload === undefined
       ? await window.pywebview.api[method]()
       : await window.pywebview.api[method](payload);
+  } else if (window.pywebview) {
+    throw new Error(`PyWebView API метод "${method}" не инициализирован. Перезапустите GameEdit.`);
   } else {
     const res = await fetch(`/api/${method}`, {
       method: "POST",
@@ -84,22 +114,61 @@ export const api = {
   calculateAds: (payload) => invoke("calculate_ads", payload),
   calculateStretch: (payload) => invoke("calculate_stretch", payload),
   generateAutoexec: (payload) => invoke("generate_autoexec", payload),
+  calculatePsa: (payload) => invoke("calculate_psa", payload),
+  encodeCrosshairCodes: (payload) => invoke("encode_crosshair_codes", payload),
+  decodeCrosshairCode: (code) => invoke("decode_crosshair_code", { code }),
+  encodeSetupCard: (payload) => invoke("encode_setup_card", payload),
+  decodeSetupCard: (code) => invoke("decode_setup_card", { code }),
+  savePngFile: (filename, dataUrl) => invoke("save_png_file", { filename, data_url: dataUrl }),
+  pingGameServers: (gameId = "cs2") => invoke("ping_game_servers", { game_id: gameId }),
+  listBoostableProcesses: () => invoke("list_boostable_processes"),
+  runGameBoost: (processes, flushDns = false) =>
+    invoke("run_game_boost", { processes, flush_dns: Boolean(flushDns) }),
+  hideToTray: () => invoke("hide_to_tray"),
+  getConfigSensSupport: () => invoke("get_config_sens_support"),
+  readGameSensitivity: (gameId, customFile = null) =>
+    invoke("read_game_sensitivity", { game_id: gameId, custom_file: customFile }),
+  writeGameSensitivity: (gameId, sensitivity, customFile = null) =>
+    invoke("write_game_sensitivity", { game_id: gameId, sensitivity, custom_file: customFile }),
+  restoreGameSensitivity: (gameId) => invoke("restore_game_sensitivity", { game_id: gameId }),
+  installCs2Autoexec: (content, customDir = null) =>
+    invoke("install_cs2_autoexec", { content, custom_dir: customDir }),
+  getWatcherStatus: () => invoke("get_watcher_status"),
+  scanRunningGames: () => invoke("scan_running_games"),
+  updateWatcherConfig: (payload) => invoke("update_watcher_config", payload),
+  setWatcherRule: (payload) => invoke("set_watcher_rule", payload),
+  deleteWatcherRule: (gameId) => invoke("delete_watcher_rule", { game_id: gameId }),
   saveTextFile: (filename, content) => invoke("save_text_file", { filename, content }),
   getOverlayState: () => invoke("get_overlay_state"),
   startOverlay: (payload) => invoke("start_overlay", payload),
   updateOverlay: (payload) => invoke("update_overlay", payload),
   stopOverlay: () => invoke("stop_overlay"),
   listGameHubs: () => invoke("list_game_hubs"),
-  openConfigFolder: (path) => invoke("open_config_folder", { path }),
+  openConfigFolder: (path, gameId = null) =>
+    invoke("open_config_folder", gameId ? { path, game_id: gameId } : { path }),
   getGameOptStatus: (gameId) => invoke("get_game_opt_status", { game_id: gameId }),
+  pickGameConfigFolder: (gameId) => invoke("pick_game_config_folder", { game_id: gameId }),
+  setGameConfigFolder: (gameId, path) => invoke("set_game_config_folder", { game_id: gameId, path }),
+  resetGameConfigFolder: (gameId) => invoke("reset_game_config_folder", { game_id: gameId }),
   autoOptimizeGame: (gameId, profile = "esports", customFile = null) =>
     invoke("auto_optimize_game", { game_id: gameId, profile, custom_file: customFile }),
   restoreGameOptimization: (gameId) => invoke("restore_game_optimization", { game_id: gameId }),
   pickAndOptimizeGame: (gameId, profile = "esports") =>
     invoke("pick_and_optimize_game", { game_id: gameId, profile }),
+  getConfigBuilderSchema: (gameId) => invoke("get_config_builder_schema", { game_id: gameId }),
+  buildGameConfig: (payload) => invoke("build_game_config", payload),
+  installGameConfig: (payload) => invoke("install_game_config", payload),
+  restoreGameConfig: (gameId) => invoke("restore_game_config", { game_id: gameId }),
   listProPlayers: () => invoke("list_pro_players"),
   getCrosshairSettings: () => invoke("get_crosshair_settings"),
   updateCrosshairSettings: (updates) => invoke("update_crosshair_settings", updates),
+  getCrosshairHotkeys: () => invoke("get_crosshair_hotkeys"),
+  updateCrosshairHotkeys: (payload) => invoke("update_crosshair_hotkeys", payload),
+  setHotkeysPaused: (paused) => invoke("set_hotkeys_paused", { paused: Boolean(paused) }),
+  startHotkeyCapture: () => invoke("start_hotkey_capture"),
+  pollHotkeyCapture: () => invoke("poll_hotkey_capture"),
+  stopHotkeyCapture: () => invoke("stop_hotkey_capture"),
+  getHotkeysStatus: () => invoke("get_hotkeys_status"),
   listSavedCrosshairs: () => invoke("list_saved_crosshairs"),
   saveCrosshair: (payload) => invoke("save_crosshair", payload),
   deleteSavedCrosshair: (id) => invoke("delete_saved_crosshair", { id }),
@@ -130,8 +199,13 @@ export const api = {
   adminClearOwnerKey: () => invoke("admin_clear_owner_key"),
   adminSaveConfig: (payload) => invoke("admin_save_config", payload),
   adminMintKeys: (payload) => invoke("admin_mint_keys", payload),
+  adminDeleteIssuedKey: (key) => invoke("admin_delete_issued_key", { key }),
+  adminClearIssuedKeys: () => invoke("admin_clear_issued_keys"),
   adminGrantSelfPro: () => invoke("admin_grant_self_pro"),
   syncRemoteConfig: () => invoke("sync_remote_config"),
+  getUpdateStatus: () => invoke("get_update_status"),
+  checkForUpdates: () => invoke("check_for_updates"),
+  installAppUpdate: () => invoke("install_app_update"),
   adminExportSignedConfig: () => invoke("admin_export_signed_config"),
   adminPublishGist: (payload = {}) => invoke("admin_publish_gist", payload),
 };

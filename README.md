@@ -1,23 +1,29 @@
-# GameEdit v1.0.0 — Gaming Sensitivity, Utilities & Windows Tweaks Suite
+# GameEdit v1.1.0 — Gaming Sensitivity, Utilities & Windows Tweaks Suite
 
-Десктопное приложение для Windows (`Python` + `PyWebView`), объединяющее инструменты настройки аима, конфигов и оптимизации Windows.
+Десктопное приложение для Windows (`Python 3.12` + `PyWebView`), объединяющее инструменты настройки аима, авто-оптимизации игр, прицелов, диагностики мыши и твиков Windows.
 
 ## Скачать
-- **[GameEdit 1.0.0 — установщик для Windows](https://github.com/warfsharf-bot/GameEdit/releases/latest)**
+- **[GameEdit v1.1.0 — установщик для Windows](https://github.com/warfsharf-bot/GameEdit/releases/latest)**
 - Все версии и исходники: [GitHub Releases](https://github.com/warfsharf-bot/GameEdit/releases)
 
 ## Модули
-1. **Конвертер сенсы (20 игр)**: CS2, VALORANT, Apex Legends, Overwatch 2, Warzone / BO6, Fortnite, Rainbow Six Siege, PUBG, Marvel Rivals, THE FINALS, Deadlock, Rust, Escape from Tarkov, Minecraft (Java), TF2, Quake, Destiny 2, Halo Infinite, KovaaK's, Aimlabs. Поддержка линейных, FOV-зависимых, экспоненциальных и кубических формул, `cm/360°`, `eDPI`, разного DPI и перевода сразу во все игры.
-2. **Windows tweaks (15 твиков + обслуживание)**: игровые твики мыши и производительности (отключение акселерации, 6/11 1:1, залипание Shift, Game Mode, отключение Game DVR, схема питания, HAGS, Win32PrioritySeparation, NetworkThrottlingIndex) и базовые системные твики (телеметрия, Bing-поиск, прозрачность, автозагрузка, расширения файлов, меню Windows 11). Безопасный откат, запуск от администратора, очистка TEMP, сброс DNS, перезапуск Проводника и точка восстановления Windows.
-3. **Профили и пресеты**: создание и хранение профилей (игра, сенса, DPI, мышь, коврик, заметки) + экспорт/импорт JSON.
-4. **Игровые утилиты**:
-   - Калькулятор ADS / прицелов (Focal Length 0% MD и произвольный Monitor Distance %).
-   - Генератор прицелов (Crosshair Lab) с живым превью и экспортом в CS2 / VALORANT.
-   - Генератор `autoexec.cfg` для CS2 с сохранением файла.
-   - Калькулятор 4:3 / 16:10 Stretch (FOV, ширина моделей, нагрузка GPU, `m_yaw`).
-5. **Настройки про-игроков**: база 32 киберспортсменов с поиском, фильтрами, живым сравнением с вашим `cm/360°` и переносом в конвертер.
+1. **Конвертер сенсы, ADS, 4:3 Stretch и CS2 Autoexec (20 игр)**:
+   - Точный перенос сенсы (`cm/360°`, `eDPI`, разный DPI, матрица всех игр, история, FOV-зависимые/экспоненциальные/кубические формулы).
+   - **Авто-чтение и запись сенсы напрямую в локальные конфиги 10 игр** (CS2 `.cfg`/`.vcfg`, Apex, Rust, R6S, PUBG, Warzone, Minecraft, Tarkov, Deadlock, TF2) с авто-бэкапом `.bak` и откатом.
+   - Калькулятор ADS / прицелов (Focal Length 0% MD и Monitor Distance).
+   - Калькулятор 4:3 / 16:10 Stretch (`m_yaw`, hFOV, нагрузка GPU) + конструктор `autoexec.cfg` для CS2 с установкой в папку игры.
+2. **Хаб игр (14 шутеров)**: проверенные про-бинды, авто-оптимизация конфигов в 4 тирах (Слабый / Средний / Мощный ПК / Киберспорт) с бэкапом и откатом, а также база 32 про-игроков с живым сравнением `cm/360°`.
+3. **Прицелы и Win32-оверлей**: редактор прицелов с 12 игровыми фонами, экспортом в CS2/VALORANT, каталогом 18 про-прицелов, глобальными хоткеями и бесплатным click-through Win32-оверлеем.
+4. **Mouse Lab и Game Watcher**:
+   - Тестер частоты опроса мыши (`Polling Rate Hz`) с live-графиком стабильности.
+   - Детектор дабл-клика и износа свитчей (ЛКМ / ПКМ / СКМ).
+   - 5-раундовый тест реакции (мс) и калибровка реального DPI сенсора.
+   - **Game Watcher** — фоновый Win32-монитор 17 игр с авто-переключением прицела и авто-включением/выключением оверлея.
+5. **Windows Tweaks**: 15 игровых и системных твиков с откатом, очисткой TEMP/DNS и точкой восстановления.
+6. **Профили, темы и автообновление**: Google OAuth (PKCE), Конструктор тем, Ed25519 PRO-лицензии, обновление без сетапа и Telegram-бот продаж (`Stars` + `Tribute СБП` + `Lava.top СБП`).
 
 ## Запуск и сборка
 - **Быстрый запуск**: [run.bat](run.bat) или `.\.venv\Scripts\python.exe main.py`
-- **Готовый `.exe`**: `dist\GameEdit\GameEdit.exe` (пересборка через `build_exe.bat`)
-- **Тесты**: `.\.venv\Scripts\pytest.exe -v`
+- **Веб-режим отладки**: `.\.venv\Scripts\python.exe main.py --web --port 8765 --no-elevate`
+- **Сборка релиза (EXE + Setup + Update ZIP)**: [build_setup.bat](build_setup.bat)
+- **Тесты**: `.\.venv\Scripts\python.exe -m pytest -q`

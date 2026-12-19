@@ -5,6 +5,7 @@ from app.modules.base import ModuleDescriptor
 from app.modules.converter import ConverterModule
 from app.modules.crosshair import CrosshairModule
 from app.modules.games_hub import GamesHubModule
+from app.modules.mouse_lab import MouseLabModule
 from app.modules.pro_settings import ProSettingsModule
 from app.modules.profiles import ProfilesModule
 from app.modules.settings import SettingsModule

@@ -1,8 +1,9 @@
 {
   "version": 1,
-  "revision": 2,
+  "revision": 3,
   "remote_config_url": "",
   "hide_ads_for_pro": true,
+  "game_watcher_pro_only": false,
   "plans": [
     {
       "id": "pro_monthly",
@@ -12,7 +13,7 @@
       "badge": "",
       "popular": false,
       "description": "Полный доступ ко всем инструментам PRO на 30 дней и без рекламы.",
-      "payment_url": "https://boosty.to"
+      "payment_url": "https://t.me/GameEdit_Bot?start=plan_monthly"
     },
     {
       "id": "pro_yearly",
@@ -22,7 +23,7 @@
       "badge": "Выгода 45%",
       "popular": true,
       "description": "Выгодный годовой доступ + все новые игры, пресеты и без рекламы.",
-      "payment_url": "https://boosty.to"
+      "payment_url": "https://t.me/GameEdit_Bot?start=plan_yearly"
     },
     {
       "id": "pro_lifetime",
@@ -32,7 +33,7 @@
       "badge": "Разовый платёж",
       "popular": false,
       "description": "Пожизненная лицензия без продлений, подписок и рекламы.",
-      "payment_url": "https://boosty.to"
+      "payment_url": "https://t.me/GameEdit_Bot?start=plan_lifetime"
     }
   ],
   "ad_slots": [

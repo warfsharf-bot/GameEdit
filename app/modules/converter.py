@@ -43,6 +43,7 @@ class ConverterModule:
         source_fov: float | None = None,
         target_fov: float | None = None,
         record_history: bool = False,
+        persist_preferences: bool = True,
     ) -> dict[str, Any]:
         source_game = self._registry.get(source_game_id)
         target_game = self._registry.get(target_game_id)
@@ -60,31 +61,43 @@ class ConverterModule:
         result = convert_sensitivity(source_game, target_game, req)
         payload = result.to_dict()
 
-        self._store.update_preferences(
-            {
-                "last_source_game": source_game_id,
-                "last_target_game": target_game_id,
-                "last_sensitivity": float(sensitivity),
-                "last_source_dpi": int(source_dpi),
-                "last_target_dpi": int(resolved_target_dpi),
-            }
-        )
+        prefs_updates = {
+            "last_source_game": source_game_id,
+            "last_target_game": target_game_id,
+            "last_sensitivity": float(sensitivity),
+            "last_source_dpi": int(source_dpi),
+            "last_target_dpi": int(resolved_target_dpi),
+            "last_source_fov": float(source_fov) if source_fov is not None else None,
+            "last_target_fov": float(target_fov) if target_fov is not None else None,
+        }
 
         if record_history:
-            self._store.push_history(
-                {
-                    "source_game_id": result.source_game_id,
-                    "source_game_name": result.source_game_name,
-                    "target_game_id": result.target_game_id,
-                    "target_game_name": result.target_game_name,
-                    "source_sensitivity": result.source_sensitivity,
-                    "target_sensitivity_formatted": result.target_sensitivity_formatted,
-                    "target_unit": result.target_unit,
-                    "source_dpi": result.source_dpi,
-                    "target_dpi": result.target_dpi,
-                    "cm_per_360": result.cm_per_360,
-                }
-            )
+            try:
+                self._store.push_history(
+                    {
+                        "source_game_id": result.source_game_id,
+                        "source_game_name": result.source_game_name,
+                        "target_game_id": result.target_game_id,
+                        "target_game_name": result.target_game_name,
+                        "source_sensitivity": result.source_sensitivity,
+                        "target_sensitivity_formatted": result.target_sensitivity_formatted,
+                        "target_unit": result.target_unit,
+                        "source_dpi": result.source_dpi,
+                        "target_dpi": result.target_dpi,
+                        "source_fov": result.source_fov if source_game.fov_dependent else None,
+                        "target_fov": result.target_fov if target_game.fov_dependent else None,
+                        "cm_per_360": result.cm_per_360,
+                    },
+                    preferences_updates=prefs_updates if persist_preferences else None,
+                )
+            except OSError:
+                pass
+        elif persist_preferences:
+            try:
+                self._store.update_preferences(prefs_updates)
+            except OSError:
+                # Never break pure sensitivity calculation if state.json is temporarily unwritable
+                pass
 
         return payload
 

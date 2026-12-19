@@ -83,7 +83,7 @@ class GameEditBotRouter:
 
     def _plan_price_label(self, plan: PlanSpec) -> str:
         parts: list[str] = []
-        if self._cfg.has_sbp or self._cfg.has_yookassa:
+        if self._cfg.has_sbp or self._cfg.has_yookassa or self._cfg.has_tribute or self._cfg.has_lava:
             parts.append(plan.formatted_rub)
         if self._cfg.enable_stars:
             parts.append(plan.formatted_stars)
@@ -91,6 +91,10 @@ class GameEditBotRouter:
 
     def _payment_methods_summary(self) -> str:
         methods: list[str] = []
+        if self._cfg.has_tribute:
+            methods.append("⚡ СБП / карта РФ через Tribute (автовыдача)")
+        if self._cfg.has_lava:
+            methods.append("💳 СБП / карта РФ через Lava.top (автовыдача)")
         if self._cfg.enable_stars:
             methods.append("⭐ Telegram Stars (автовыдача за 1 сек)")
         if self._cfg.has_sbp:
@@ -112,7 +116,7 @@ class GameEditBotRouter:
             "• 🛠 Игровые <b>Windows Tweaks</b> и точка восстановления\n"
             "• ♾ Безлимит профилей сенсы и прицелов (вместо 3 в Free)\n"
             "• 🚫 Полное отключение рекламы\n\n"
-            "<i>Экранный Win32-оверлей прицела уже бесплатен в Free-версии.</i>\n\n"
+            "<i>Оверлей прицела уже бесплатен в Free-версии.</i>\n\n"
             "<b>Тарифы:</b>\n"
             f"{plan_lines}\n\n"
             f"💳 Оплата: {_esc(self._payment_methods_summary())}.\n"
@@ -273,6 +277,10 @@ class GameEditBotRouter:
             self._handle_email_input(chat_id, tg_id, user, text)
             return
 
+        if user.get("state") == "awaiting_postpay_email":
+            self._handle_postpay_email_input(chat_id, tg_id, user, text)
+            return
+
         self._api.send_message(
             chat_id,
             "Выберите нужный тариф из меню ниже 👇",
@@ -310,6 +318,10 @@ class GameEditBotRouter:
 
         if cmd in {"/mykeys", "/keys"}:
             self._send_my_keys(chat_id, tg_id)
+            return
+
+        if cmd == "/claim":
+            self._handle_claim_by_email(chat_id, tg_id, user, arg)
             return
 
         if cmd in {"/help", "/support"}:
@@ -477,6 +489,14 @@ class GameEditBotRouter:
             self._send_yookassa_invoice(chat_id, tg_id, user)
             return
 
+        if data == "pay:tribute":
+            self._show_external_sbp_link(chat_id, tg_id, user, provider="tribute", edit_message_id=message_id)
+            return
+
+        if data == "pay:lava":
+            self._show_external_sbp_link(chat_id, tg_id, user, provider="lava", edit_message_id=message_id)
+            return
+
     def _send_or_edit(
         self,
         chat_id: int,
@@ -581,6 +601,14 @@ class GameEditBotRouter:
         edit_message_id: int | None = None,
     ) -> None:
         pay_buttons: list[list[dict[str, str]]] = []
+        if self._cfg.get_tribute_url(plan.id):
+            pay_buttons.append(
+                [{"text": f"⚡ СБП / Карта РФ (Tribute) — {plan.formatted_rub}", "callback_data": "pay:tribute"}]
+            )
+        if self._cfg.get_lava_url(plan.id):
+            pay_buttons.append(
+                [{"text": f"💳 СБП / Карта РФ (Lava.top) — {plan.formatted_rub}", "callback_data": "pay:lava"}]
+            )
         if self._cfg.enable_stars:
             pay_buttons.append(
                 [{"text": f"⭐ Оплатить {plan.formatted_stars} (автовыдача сразу)", "callback_data": "pay:stars"}]
@@ -603,6 +631,175 @@ class GameEditBotRouter:
             "⚠️ <i>Убедитесь, что email указан верно — ключ активируется только в этом Google-аккаунте GameEdit.</i>"
         )
         self._send_or_edit(chat_id, edit_message_id, text, {"inline_keyboard": pay_buttons})
+
+    def _show_external_sbp_link(
+        self,
+        chat_id: int,
+        tg_id: int,
+        user: dict[str, Any],
+        *,
+        provider: str,
+        edit_message_id: int | None = None,
+    ) -> None:
+        plan = self._cfg.get_plan(user.get("selected_plan", ""))
+        email = str(user.get("pending_email") or user.get("email") or "").strip().lower()
+        if plan is None or not email or "@" not in email:
+            self._send_or_edit(chat_id, edit_message_id, self._main_menu_text(), self._main_menu_markup())
+            return
+
+        url = self._cfg.get_tribute_url(plan.id) if provider == "tribute" else self._cfg.get_lava_url(plan.id)
+        if not url:
+            self._api.send_message(chat_id, "Этот способ оплаты временно недоступен.", reply_markup=self._main_menu_markup())
+            return
+
+        # Persist email on user so the incoming webhook immediately knows which Google email to bind!
+        self._db.update_user_state(
+            tg_id,
+            state="awaiting_payment",
+            selected_plan=plan.id,
+            email=email,
+            pending_email=email,
+        )
+
+        if provider == "tribute":
+            title = "⚡ <b>Автоматическая оплата по СБП / карте (Tribute)</b>"
+            note = (
+                "Нажмите кнопку ниже для оплаты в Telegram через <b>Tribute</b> (СБП или карта РФ).\n"
+                "Сразу после оплаты бот <b>автоматически пришлёт ключ</b>, привязанный к "
+                f"<code>{_esc(email)}</code>."
+            )
+            btn_label = f"⚡ Оплатить {plan.formatted_rub} в Tribute"
+        else:
+            sep = "&" if "?" in url else "?"
+            if "utm_content=" not in url:
+                url = f"{url}{sep}utm_content=tg_{tg_id}"
+            title = "💳 <b>Автоматическая оплата по СБП / карте (Lava.top)</b>"
+            note = (
+                "Перейдите по кнопке ниже и укажите при оплате этот же Google email "
+                f"(<code>{_esc(email)}</code>).\n"
+                "Сразу после подтверждения СБП бот <b>автоматически пришлёт PRO-ключ</b> прямо сюда "
+                "(или вы сможете забрать его командой <code>/claim "
+                f"{_esc(email)}</code>)."
+            )
+            btn_label = f"💳 Оплатить {plan.formatted_rub} по СБП (Lava.top)"
+
+        text = (
+            f"{title}\n\n"
+            f"• Тариф: <b>{_esc(plan.name)}</b> ({_esc(plan.period_label)})\n"
+            f"• Сумма: <b>{_esc(plan.formatted_rub)}</b>\n"
+            f"• Google-аккаунт: <code>{_esc(email)}</code>\n\n"
+            f"{note}"
+        )
+        markup = {
+            "inline_keyboard": [
+                [{"text": btn_label, "url": url}],
+                [{"text": "🔑 Проверить мои ключи", "callback_data": "mykeys"}],
+                [{"text": "⬅️ Выбрать другой способ оплаты", "callback_data": "email:use_saved"}],
+            ]
+        }
+        self._send_or_edit(chat_id, edit_message_id, text, markup)
+
+    def _handle_postpay_email_input(self, chat_id: int, tg_id: int, user: dict[str, Any], raw_text: str) -> None:
+        order_id = str(user.get("pending_order_id") or "").strip()
+        order = self._db.get_order(order_id) if order_id else self._db.get_latest_awaiting_email_order(tg_id)
+        if (
+            order is None
+            or order.get("status") != "paid_awaiting_email"
+            or int(order.get("telegram_id") or 0) != tg_id
+        ):
+            self._db.update_user_state(tg_id, state="idle", pending_order_id="")
+            self._api.send_message(chat_id, self._main_menu_text(), reply_markup=self._main_menu_markup())
+            return
+
+        try:
+            clean_email, _suggestion = validate_email(raw_text)
+        except ValueError as exc:
+            self._api.send_message(
+                chat_id,
+                f"❌ {exc}\n\nОтправьте корректный Google email из GameEdit, чтобы получить ваш оплаченный PRO-ключ.",
+            )
+            return
+
+        short_suffix = order["order_id"].rsplit("-", 1)[-1]
+        key = issue_pro_license_key(
+            self._cfg.private_seed,
+            plan=order["plan_id"],
+            email=clean_email,
+            days=order["days"],
+            license_id=f"TRB-{short_suffix}",
+        )
+        paid_order, newly_paid = self._db.bind_email_and_mark_paid(
+            order["order_id"],
+            email=clean_email,
+            license_key=key,
+        )
+        self._db.update_user_state(
+            tg_id,
+            state="idle",
+            email=clean_email,
+            pending_email="",
+            pending_order_id="",
+        )
+        self._send_paid_key_to_buyer(paid_order)
+        if newly_paid:
+            self._notify_admins_about_sale(paid_order)
+
+    def _handle_claim_by_email(self, chat_id: int, tg_id: int, user: dict[str, Any], raw_arg: str) -> None:
+        parts = raw_arg.strip().split()
+        raw_email = parts[0] if parts else str(user.get("email") or "").strip()
+        proof_id = parts[1].strip() if len(parts) >= 2 else ""
+        if not raw_email:
+            self._api.send_message(
+                chat_id,
+                "Использование: <code>/claim player@gmail.com ID_ЗАКАЗА</code>\n"
+                "Укажите Google email и номер заказа/инвойса (Contract ID из чека Lava.top).",
+            )
+            return
+        try:
+            clean_email, _ = validate_email(raw_email)
+        except ValueError as exc:
+            self._api.send_message(chat_id, f"❌ {exc}")
+            return
+
+        attached = 0
+        if proof_id:
+            attached = self._db.attach_orders_by_email(
+                clean_email,
+                tg_id,
+                username=str(user.get("username") or ""),
+                proof_id=proof_id,
+            )
+
+        orders = self._db.list_paid_orders_by_email(clean_email, telegram_id=tg_id, limit=10)
+        if not orders:
+            hint = (
+                "Если вы оплатили через сайт/Lava.top, укажите также номер заказа из чека:\n"
+                f"<code>/claim {_esc(clean_email)} ID_ЗАКАЗА</code>"
+                if not proof_id
+                else "Проверьте правильность email и номера заказа (Contract ID из письма Lava.top)."
+            )
+            self._api.send_message(
+                chat_id,
+                f"Оплаченных лицензий для <code>{_esc(clean_email)}</code>, привязанных к вашему аккаунту, не найдено.\n"
+                f"{hint}",
+                reply_markup=self._main_menu_markup(),
+            )
+            return
+
+        if attached > 0:
+            self._db.update_user_state(tg_id, email=clean_email)
+        blocks: list[str] = [f"🔑 <b>Найденные ключи для <code>{_esc(clean_email)}</code></b>\n"]
+        for idx, o in enumerate(orders, start=1):
+            date_short = str(o.get("paid_at") or o.get("created_at") or "")[:10]
+            blocks.append(
+                f"<b>{idx}. {_esc(o['plan_name'])}</b> ({_esc(date_short)})\n"
+                f"<code>{_esc(o['license_key'])}</code>"
+            )
+        self._api.send_message(
+            chat_id,
+            "\n\n".join(blocks),
+            reply_markup={"inline_keyboard": [[{"text": "⬅️ К тарифам", "callback_data": "menu"}]]},
+        )
 
     # --- Payment Method 1: Telegram Stars (XTR, 100% Automatic) ---
 
@@ -1062,6 +1259,23 @@ class GameEditBotRouter:
                     + (f" ({_esc(self._cfg.support_contact)})" if self._cfg.support_contact else "")
                     + "."
                 ),
+            )
+            return
+
+        pay_currency = str(payment.get("currency") or "").upper()
+        pay_amount = int(payment.get("total_amount") or 0)
+        if pay_currency != str(order.get("currency") or "").upper() or pay_amount != int(order.get("amount_kopeks") or 0):
+            logger.error(
+                "CRITICAL: successful_payment mismatch for order_id=%s got=(%s,%s) expected=(%s,%s)",
+                order_id,
+                pay_currency,
+                pay_amount,
+                order.get("currency"),
+                order.get("amount_kopeks"),
+            )
+            self._api.send_message(
+                chat_id,
+                "⚠️ Сумма или валюта платежа не совпала с заказом. Обратитесь в поддержку.",
             )
             return
 

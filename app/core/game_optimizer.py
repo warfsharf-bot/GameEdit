@@ -13,18 +13,20 @@ Supported formats:
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import re
 import shutil
 import stat
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
 from app.config import CONFIG
-from app.core.security import atomic_write_text, validate_game_config_path
+from app.core.security import atomic_write_text, validate_game_config_dir, validate_game_config_path
 
 try:
     import winreg
@@ -209,7 +211,8 @@ def patch_cod_cst_text(content: str, updates: dict[str, str]) -> tuple[str, int]
     for orig_k, val in remaining.values():
         if out and not out[-1].endswith(("\n", "\r")):
             out[-1] = out[-1] + eol
-        out.append(f"{orig_k} = {val}{eol}")
+        key_out = orig_k if ":" in orig_k else f"{orig_k}:0.0"
+        out.append(f"{key_out} = {val}{eol}")
         applied += 1
 
     return "".join(out), applied
@@ -275,15 +278,24 @@ def patch_colon_kv_text(content: str, updates: dict[str, str]) -> tuple[str, int
     return "".join(out), applied
 
 
-def patch_json_text(content: str, updates: dict[str, Any]) -> tuple[str, int]:
-    """Patch JSON settings files such as Escape from Tarkov Graphics.ini."""
-    data = json.loads(content) if content.strip() else {}
-    if not isinstance(data, dict):
-        data = {}
+def _deep_merge_json(target: dict[str, Any], updates: dict[str, Any]) -> int:
     applied = 0
     for k, v in updates.items():
-        data[k] = v
-        applied += 1
+        if isinstance(v, dict) and isinstance(target.get(k), dict):
+            applied += _deep_merge_json(target[k], v)
+        else:
+            target[k] = v
+            applied += 1
+    return applied
+
+
+def patch_json_text(content: str, updates: dict[str, Any]) -> tuple[str, int]:
+    """Patch JSON settings files such as Escape from Tarkov Graphics.ini (deep-merging nested objects)."""
+    clean = content.lstrip("\ufeff")
+    data = json.loads(clean) if clean.strip() else {}
+    if not isinstance(data, dict):
+        data = {}
+    applied = _deep_merge_json(data, updates)
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n", applied
 
 
@@ -369,11 +381,16 @@ GAME_OPT_SPECS: dict[str, dict[str, Any]] = {
                     "setting.mat_vsync": "0",
                     "setting.r_low_latency": "2",
                     "setting.msaa_samples": "0",
-                    "setting.r_csgo_fsr_upsample": "2",
+                    "setting.r_csgo_cmaa_enable": "0",
                     "setting.shaderquality": "0",
-                    "setting.r_particle_global_quality": "0",
-                    "setting.r_aoproxy_enable": "0",
-                    "setting.csm_max_shadow_dist_override": "120",
+                    "setting.r_texturefilteringquality": "0",
+                    "setting.videocfg_shadow_quality": "0",
+                    "setting.videocfg_dynamic_shadows": "0",
+                    "setting.videocfg_texture_detail": "0",
+                    "setting.videocfg_particle_detail": "0",
+                    "setting.videocfg_ao_detail": "0",
+                    "setting.videocfg_hdr_detail": "3",
+                    "setting.videocfg_fsr_detail": "4",
                     "setting.r_player_visibility_mode": "1",
                 },
             },
@@ -389,11 +406,16 @@ GAME_OPT_SPECS: dict[str, dict[str, Any]] = {
                     "setting.mat_vsync": "0",
                     "setting.r_low_latency": "2",
                     "setting.msaa_samples": "2",
-                    "setting.r_csgo_fsr_upsample": "0",
+                    "setting.r_csgo_cmaa_enable": "0",
                     "setting.shaderquality": "0",
-                    "setting.r_particle_global_quality": "1",
-                    "setting.r_aoproxy_enable": "0",
-                    "setting.csm_max_shadow_dist_override": "200",
+                    "setting.r_texturefilteringquality": "2",
+                    "setting.videocfg_shadow_quality": "1",
+                    "setting.videocfg_dynamic_shadows": "1",
+                    "setting.videocfg_texture_detail": "1",
+                    "setting.videocfg_particle_detail": "1",
+                    "setting.videocfg_ao_detail": "0",
+                    "setting.videocfg_hdr_detail": "3",
+                    "setting.videocfg_fsr_detail": "0",
                     "setting.r_player_visibility_mode": "1",
                 },
             },
@@ -409,11 +431,16 @@ GAME_OPT_SPECS: dict[str, dict[str, Any]] = {
                     "setting.mat_vsync": "0",
                     "setting.r_low_latency": "2",
                     "setting.msaa_samples": "4",
-                    "setting.r_csgo_fsr_upsample": "0",
+                    "setting.r_csgo_cmaa_enable": "0",
                     "setting.shaderquality": "1",
-                    "setting.r_particle_global_quality": "2",
-                    "setting.r_aoproxy_enable": "1",
-                    "setting.csm_max_shadow_dist_override": "240",
+                    "setting.r_texturefilteringquality": "4",
+                    "setting.videocfg_shadow_quality": "2",
+                    "setting.videocfg_dynamic_shadows": "1",
+                    "setting.videocfg_texture_detail": "2",
+                    "setting.videocfg_particle_detail": "2",
+                    "setting.videocfg_ao_detail": "1",
+                    "setting.videocfg_hdr_detail": "-1",
+                    "setting.videocfg_fsr_detail": "0",
                     "setting.r_player_visibility_mode": "1",
                 },
             },
@@ -429,11 +456,16 @@ GAME_OPT_SPECS: dict[str, dict[str, Any]] = {
                     "setting.mat_vsync": "0",
                     "setting.r_low_latency": "2",
                     "setting.msaa_samples": "2",
-                    "setting.r_csgo_fsr_upsample": "0",
+                    "setting.r_csgo_cmaa_enable": "0",
                     "setting.shaderquality": "0",
-                    "setting.r_particle_global_quality": "0",
-                    "setting.r_aoproxy_enable": "0",
-                    "setting.csm_max_shadow_dist_override": "240",
+                    "setting.r_texturefilteringquality": "1",
+                    "setting.videocfg_shadow_quality": "2",
+                    "setting.videocfg_dynamic_shadows": "1",
+                    "setting.videocfg_texture_detail": "0",
+                    "setting.videocfg_particle_detail": "0",
+                    "setting.videocfg_ao_detail": "0",
+                    "setting.videocfg_hdr_detail": "3",
+                    "setting.videocfg_fsr_detail": "0",
                     "setting.r_player_visibility_mode": "1",
                 },
             },
@@ -809,56 +841,280 @@ GAME_OPT_SPECS: dict[str, dict[str, Any]] = {
 
 _STEAM_ROOTS_CACHE: tuple[float, list[Path]] | None = None
 
+_STEAM_APP_IDS: dict[str, tuple[str, ...]] = {
+    "cs2": ("730",),
+    "rust": ("252490",),
+    "deadlock": ("1422450",),
+}
 
-def _find_steam_roots() -> list[Path]:
-    """Discover Steam installation & additional SteamLibrary folders on Windows (30s TTL cache)."""
+# If a user selects the game's root installation folder instead of the exact config subfolder,
+# automatically descend into the matching subfolder when it exists.
+_GAME_SUBDIR_HINTS: dict[str, tuple[tuple[str, ...], ...]] = {
+    "cs2": (("game", "csgo", "cfg"), ("csgo", "cfg")),
+    "rust": (("cfg",),),
+    "deadlock": (("game", "citadel", "cfg"), ("citadel", "cfg")),
+    "valorant": (("Saved", "Config"),),
+    "fortnite": (("Saved", "Config", "WindowsClient"),),
+    "pubg": (("Saved", "Config", "WindowsNoEditor"),),
+    "marvel_rivals": (("Saved", "Config", "Windows"), ("Saved", "Config", "WindowsClient")),
+    "the_finals": (("Saved", "Config", "WindowsClient"), ("Saved", "Config", "Windows")),
+    "overwatch2": (("Settings",),),
+    "warzone": (("players",),),
+    "apex": (("local",),),
+    "tarkov": (("Settings",),),
+}
+
+
+def _dedupe_paths(paths: list[Path]) -> list[Path]:
+    seen: set[str] = set()
+    out: list[Path] = []
+    for p in paths:
+        try:
+            canon = p.resolve() if p.exists() else p
+        except OSError:
+            canon = p
+        key = str(canon).lower()
+        if key not in seen:
+            seen.add(key)
+            out.append(canon)
+    return out
+
+
+def _find_fixed_drives() -> list[Path]:
+    """Return mounted local fixed drive roots (C:\\, D:\\, ...) on Windows without touching network/CD drives."""
+    if sys.platform != "win32":
+        return []
+    try:
+        bitmask = ctypes.windll.kernel32.GetLogicalDrives()
+        drives: list[Path] = []
+        for idx in range(26):
+            if bitmask & (1 << idx):
+                letter = chr(ord("A") + idx)
+                root_str = f"{letter}:\\"
+                # DRIVE_FIXED = 3
+                if ctypes.windll.kernel32.GetDriveTypeW(root_str) == 3:
+                    drives.append(Path(root_str))
+        return drives
+    except Exception:
+        return [Path("C:\\")]
+
+
+def _read_reg_str(hkey: Any, subkey: str, value_name: str) -> str:
+    if winreg is None:
+        return ""
+    try:
+        with winreg.OpenKey(hkey, subkey) as key:
+            val, _ = winreg.QueryValueEx(key, value_name)
+            return str(val or "").strip()
+    except OSError:
+        return ""
+
+
+def _find_steam_roots(*, force_refresh: bool = False) -> list[Path]:
+    """Discover Steam installation & all SteamLibrary folders on Windows (30s TTL cache)."""
     global _STEAM_ROOTS_CACHE
     now = time.monotonic()
-    if _STEAM_ROOTS_CACHE is not None and (now - _STEAM_ROOTS_CACHE[0]) < 30.0:
+    if not force_refresh and _STEAM_ROOTS_CACHE is not None and (now - _STEAM_ROOTS_CACHE[0]) < 30.0:
         return list(_STEAM_ROOTS_CACHE[1])
 
-    roots: list[Path] = []
+    candidates: list[Path] = []
     if winreg is not None:
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
-                steam_path, _ = winreg.QueryValueEx(key, "SteamPath")
-                p = Path(steam_path)
+        for hkey, subkey, val_name in (
+            (winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath"),
+            (winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamExe"),
+            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"),
+            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Valve\Steam", "InstallPath"),
+        ):
+            raw = _read_reg_str(hkey, subkey, val_name)
+            if raw:
+                p = Path(raw)
+                if val_name == "SteamExe":
+                    p = p.parent
                 if p.exists():
-                    roots.append(p)
-        except OSError:
-            pass
+                    candidates.append(p)
 
-    for fallback in (Path(r"C:\Program Files (x86)\Steam"), Path(r"C:\Program Files\Steam")):
-        if fallback.exists() and fallback not in roots:
-            roots.append(fallback)
+    # Scan common Steam / SteamLibrary folders across all fixed local drives
+    common_rel = (
+        Path("Program Files (x86)") / "Steam",
+        Path("Program Files") / "Steam",
+        Path("Steam"),
+        Path("SteamLibrary"),
+        Path("Games") / "Steam",
+        Path("Games") / "SteamLibrary",
+    )
+    drives = _find_fixed_drives() or [Path("C:\\")]
+    for drive in drives:
+        for rel in common_rel:
+            cand = drive / rel
+            if cand.exists():
+                candidates.append(cand)
+
+    roots = _dedupe_paths(candidates)
 
     extra: list[Path] = []
-    path_re = re.compile(r'"path"\s+"([^"]+)"')
+    path_re = re.compile(r'"path"\s+"([^"]+)"', re.IGNORECASE)
     for root in list(roots):
-        vdf = root / "steamapps" / "libraryfolders.vdf"
-        if vdf.exists():
-            try:
-                text = vdf.read_text(encoding="utf-8", errors="ignore")
-                for m in path_re.finditer(text):
-                    lib = Path(m.group(1).replace("\\\\", "\\"))
-                    if lib.exists() and lib not in roots and lib not in extra:
-                        extra.append(lib)
-            except OSError:
-                pass
-    result = roots + extra
+        for vdf in (root / "steamapps" / "libraryfolders.vdf", root / "config" / "libraryfolders.vdf"):
+            if vdf.is_file():
+                try:
+                    text = vdf.read_text(encoding="utf-8", errors="ignore")
+                    for m in path_re.finditer(text):
+                        lib = Path(m.group(1).replace("\\\\", "\\"))
+                        if lib.exists():
+                            extra.append(lib)
+                except OSError:
+                    pass
+    result = _dedupe_paths(roots + extra)
     _STEAM_ROOTS_CACHE = (now, result)
     return list(result)
 
 
-class GameAutoOptimizer:
-    """Detects game config files, applies 4-tier optimizations, and manages backups."""
+def _find_steam_install_locations(game_id: str) -> list[Path]:
+    """Read Steam App Uninstall InstallLocation from Windows Registry for exact game install paths."""
+    if winreg is None:
+        return []
+    app_ids = _STEAM_APP_IDS.get(game_id, ())
+    found: list[Path] = []
+    for app_id in app_ids:
+        for subkey in (
+            rf"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App {app_id}",
+            rf"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Steam App {app_id}",
+        ):
+            raw = _read_reg_str(winreg.HKEY_LOCAL_MACHINE, subkey, "InstallLocation")
+            if raw:
+                p = Path(raw)
+                if p.is_dir():
+                    found.append(p)
+    return _dedupe_paths(found)
 
-    def __init__(self, backup_root: Path | None = None) -> None:
+
+def _find_documents_dirs() -> list[Path]:
+    """Discover real Windows Documents directories (including Registry Shell Folders & OneDrive)."""
+    user_prof = Path(os.environ.get("USERPROFILE", str(Path.home())))
+    candidates: list[Path] = []
+    if winreg is not None:
+        raw = _read_reg_str(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+            "Personal",
+        )
+        if raw:
+            p = Path(os.path.expandvars(raw))
+            if p.is_dir():
+                candidates.append(p)
+    for env_key in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial"):
+        od = os.environ.get(env_key, "").strip()
+        if od:
+            p = Path(od) / "Documents"
+            if p.is_dir():
+                candidates.append(p)
+    for fallback in (user_prof / "Documents", user_prof / "OneDrive" / "Documents"):
+        if fallback.is_dir():
+            candidates.append(fallback)
+    return _dedupe_paths(candidates) or [user_prof / "Documents"]
+
+
+def _find_saved_games_dirs() -> list[Path]:
+    """Discover real Windows Saved Games directories (including moved Known Folders)."""
+    user_prof = Path(os.environ.get("USERPROFILE", str(Path.home())))
+    candidates: list[Path] = []
+    if winreg is not None:
+        raw = _read_reg_str(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+            "{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}",
+        )
+        if raw:
+            p = Path(os.path.expandvars(raw))
+            if p.is_dir():
+                candidates.append(p)
+    fallback = user_prof / "Saved Games"
+    if fallback.is_dir():
+        candidates.append(fallback)
+    return _dedupe_paths(candidates) or [fallback]
+
+
+def _resolve_chosen_dir(game_id: str, chosen_dir: Path) -> Path:
+    """If user picked a game's root install folder, descend into its config subfolder when present."""
+    for parts in _GAME_SUBDIR_HINTS.get(game_id, ()):
+        sub = chosen_dir.joinpath(*parts)
+        if sub.is_dir():
+            return sub
+    return chosen_dir
+
+
+class GameAutoOptimizer:
+    """Detects game config files, supports custom per-game config folders, applies 4-tier optimizations, and manages backups."""
+
+    def __init__(self, backup_root: Path | None = None, paths_file: Path | None = None) -> None:
         self._backup_root = backup_root or (CONFIG.user_data_dir / "backups")
         self._backup_root.mkdir(parents=True, exist_ok=True)
+        self._paths_file = paths_file or (self._backup_root.parent / "game_paths.json")
+
+    def _load_custom_paths(self) -> dict[str, str]:
+        if not self._paths_file.is_file():
+            return {}
+        try:
+            raw = json.loads(self._paths_file.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                return {
+                    str(k): str(v).strip()
+                    for k, v in raw.items()
+                    if isinstance(k, str) and isinstance(v, str) and v.strip()
+                }
+        except (OSError, json.JSONDecodeError):
+            pass
+        return {}
+
+    def _save_custom_paths(self, mapping: dict[str, str]) -> None:
+        atomic_write_text(
+            self._paths_file,
+            json.dumps(mapping, ensure_ascii=False, indent=2),
+            restrict_acl=True,
+        )
+
+    def list_custom_config_dirs(self) -> dict[str, str]:
+        return self._load_custom_paths()
+
+    def get_custom_config_dir(self, game_id: str) -> Path | None:
+        raw = self._load_custom_paths().get(game_id, "").strip()
+        if not raw:
+            return None
+        return Path(raw)
+
+    def set_custom_config_dir(self, game_id: str, raw_dir: str) -> dict[str, Any]:
+        if game_id not in GAME_OPT_SPECS:
+            raise KeyError(f"Игра '{game_id}' не поддерживается.")
+        cleaned = str(raw_dir or "").strip()
+        if not cleaned:
+            raise ValueError("Не указан путь к папке конфига.")
+        validated = validate_game_config_dir(Path(os.path.expandvars(cleaned)))
+        resolved = validate_game_config_dir(_resolve_chosen_dir(game_id, validated))
+        paths = self._load_custom_paths()
+        paths[game_id] = str(resolved)
+        self._save_custom_paths(paths)
+        return self.get_status(game_id)
+
+    def clear_custom_config_dir(self, game_id: str) -> dict[str, Any]:
+        if game_id not in GAME_OPT_SPECS:
+            raise KeyError(f"Игра '{game_id}' не поддерживается.")
+        paths = self._load_custom_paths()
+        if game_id in paths:
+            del paths[game_id]
+            self._save_custom_paths(paths)
+        # Invalidate Steam cache so newly moved/installed libraries are immediately picked up
+        _find_steam_roots(force_refresh=True)
+        return self.get_status(game_id)
 
     def _game_backup_dir(self, game_id: str) -> Path:
-        return self._backup_root / game_id
+        clean = str(game_id or "").strip().lower()
+        if clean not in GAME_OPT_SPECS:
+            raise PermissionError(f"Недопустимый идентификатор игры для резервной копии: {game_id!r}")
+        root = self._backup_root.resolve()
+        bdir = (root / clean).resolve()
+        if not bdir.is_relative_to(root):
+            raise PermissionError("Недопустимый путь резервной копии.")
+        return bdir
 
     def _manifest_path(self, game_id: str) -> Path:
         return self._game_backup_dir(game_id) / "manifest.json"
@@ -872,27 +1128,282 @@ class GameAutoOptimizer:
         except (OSError, json.JSONDecodeError):
             return None
 
-    def discover_config_files(self, game_id: str) -> list[Path]:
-        """Auto-discover real config file(s) for a game on this Windows PC."""
-        local_app = Path(os.environ.get("LOCALAPPDATA", ""))
-        roaming_app = Path(os.environ.get("APPDATA", ""))
-        user_prof = Path(os.environ.get("USERPROFILE", str(Path.home())))
-        docs = user_prof / "Documents"
+    def _discover_in_dir(self, game_id: str, base_dir: Path) -> list[Path]:
+        """Discover matching config files inside a specific user-chosen directory."""
+        if not base_dir.is_dir():
+            return []
         found: list[Path] = []
 
         if game_id == "cs2":
+            direct_vid = base_dir / "cs2_video.txt"
+            if direct_vid.is_file():
+                found.append(direct_vid)
+            for vid in base_dir.glob("*/730/local/cfg/cs2_video.txt"):
+                if vid.is_file():
+                    found.append(vid)
+            # Include Steam userdata cs2_video.txt if available alongside custom cfg folder
+            for root in _find_steam_roots():
+                userdata = root / "userdata"
+                if userdata.is_dir():
+                    for vid in userdata.glob("*/730/local/cfg/cs2_video.txt"):
+                        if vid.is_file():
+                            found.append(vid)
+            cfg_target = base_dir / "game" / "csgo" / "cfg"
+            autoexec_dir = cfg_target if cfg_target.is_dir() else base_dir
+            found.append(autoexec_dir / "autoexec.cfg")
+            return _dedupe_paths(found)
+
+        if game_id == "valorant":
+            for cand in (
+                base_dir / "GameUserSettings.ini",
+                base_dir / "Windows" / "GameUserSettings.ini",
+            ):
+                if cand.is_file():
+                    found.append(cand)
+            for ini in base_dir.glob("*/Windows/GameUserSettings.ini"):
+                if ini.is_file():
+                    found.append(ini)
+            return _dedupe_paths(found)
+
+        if game_id == "apex":
+            for cand in (base_dir / "videoconfig.txt", base_dir / "local" / "videoconfig.txt"):
+                if cand.is_file():
+                    found.append(cand)
+            return _dedupe_paths(found)
+
+        if game_id == "overwatch2":
+            for cand in (base_dir / "Settings_v0.ini", base_dir / "Settings" / "Settings_v0.ini"):
+                if cand.is_file():
+                    found.append(cand)
+            return _dedupe_paths(found)
+
+        if game_id in ("fortnite", "pubg", "marvel_rivals", "the_finals"):
+            for cand in (
+                base_dir / "GameUserSettings.ini",
+                base_dir / "WindowsClient" / "GameUserSettings.ini",
+                base_dir / "Windows" / "GameUserSettings.ini",
+                base_dir / "WindowsNoEditor" / "GameUserSettings.ini",
+            ):
+                if cand.is_file():
+                    found.append(cand)
+            return _dedupe_paths(found)
+
+        if game_id == "r6s":
+            direct = base_dir / "GameSettings.ini"
+            if direct.is_file():
+                found.append(direct)
+            for ini in base_dir.glob("*/GameSettings.ini"):
+                if ini.is_file():
+                    found.append(ini)
+            return _dedupe_paths(found)
+
+        if game_id == "warzone":
+            csts: list[Path] = []
+            for search_dir in (base_dir, base_dir / "players"):
+                if search_dir.is_dir():
+                    csts.extend(p for p in search_dir.glob("options.*.cst") if p.is_file())
+            csts.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+            if csts:
+                found.append(csts[0])
+            return _dedupe_paths(found)
+
+        if game_id == "rust":
+            for cand in (base_dir / "client.cfg", base_dir / "cfg" / "client.cfg"):
+                if cand.is_file():
+                    found.append(cand)
+            return _dedupe_paths(found)
+
+        if game_id == "tarkov":
+            for cand in (base_dir / "Graphics.ini", base_dir / "Settings" / "Graphics.ini"):
+                if cand.is_file():
+                    found.append(cand)
+            return _dedupe_paths(found)
+
+        if game_id == "deadlock":
+            for cand in (
+                base_dir / "video.txt",
+                base_dir / "game" / "citadel" / "cfg" / "video.txt",
+            ):
+                if cand.is_file():
+                    found.append(cand)
+            return _dedupe_paths(found)
+
+        if game_id == "minecraft":
+            cand = base_dir / "options.txt"
+            if cand.is_file():
+                found.append(cand)
+            return _dedupe_paths(found)
+
+        return found
+
+    def _discover_auto_config_dirs(self, game_id: str) -> list[Path]:
+        """Auto-discover existing config directories for a game even before config files are created."""
+        local_app = Path(os.environ.get("LOCALAPPDATA", ""))
+        roaming_app = Path(os.environ.get("APPDATA", ""))
+        docs_dirs = _find_documents_dirs()
+        saved_dirs = _find_saved_games_dirs()
+        dirs: list[Path] = []
+
+        if game_id == "cs2":
+            for inst in _find_steam_install_locations("cs2"):
+                cfg_dir = inst / "game" / "csgo" / "cfg"
+                if cfg_dir.is_dir():
+                    dirs.append(cfg_dir)
+            for root in _find_steam_roots():
+                cfg_dir = root / "steamapps" / "common" / "Counter-Strike Global Offensive" / "game" / "csgo" / "cfg"
+                if cfg_dir.is_dir():
+                    dirs.append(cfg_dir)
+                userdata = root / "userdata"
+                if userdata.is_dir():
+                    for vid in userdata.glob("*/730/local/cfg"):
+                        if vid.is_dir():
+                            dirs.append(vid)
+            return _dedupe_paths(dirs)
+
+        if game_id == "valorant":
+            cfg_root = local_app / "VALORANT" / "Saved" / "Config"
+            if cfg_root.is_dir():
+                win_dirs = sorted(
+                    (p for p in cfg_root.glob("*/Windows") if p.is_dir()),
+                    key=lambda p: p.stat().st_mtime,
+                    reverse=True,
+                )
+                dirs.extend(win_dirs)
+                dirs.append(cfg_root)
+            return _dedupe_paths(dirs)
+
+        if game_id == "apex":
+            for sg in saved_dirs:
+                cand = sg / "Respawn" / "Apex" / "local"
+                if cand.is_dir():
+                    dirs.append(cand)
+            return _dedupe_paths(dirs)
+
+        if game_id == "overwatch2":
+            for docs in docs_dirs:
+                cand = docs / "Overwatch" / "Settings"
+                if cand.is_dir():
+                    dirs.append(cand)
+            return _dedupe_paths(dirs)
+
+        if game_id == "fortnite":
+            cand = local_app / "FortniteGame" / "Saved" / "Config" / "WindowsClient"
+            if cand.is_dir():
+                dirs.append(cand)
+            return dirs
+
+        if game_id == "r6s":
+            for docs in docs_dirs:
+                r6_root = docs / "My Games" / "Rainbow Six - Siege"
+                if r6_root.is_dir():
+                    sub_dirs = sorted(
+                        (p.parent for p in r6_root.glob("*/GameSettings.ini") if p.is_file()),
+                        key=lambda p: p.stat().st_mtime,
+                        reverse=True,
+                    )
+                    dirs.extend(sub_dirs)
+                    dirs.append(r6_root)
+            return _dedupe_paths(dirs)
+
+        if game_id == "pubg":
+            cand = local_app / "TslGame" / "Saved" / "Config" / "WindowsNoEditor"
+            if cand.is_dir():
+                dirs.append(cand)
+            return dirs
+
+        if game_id == "warzone":
+            for docs in docs_dirs:
+                cand = docs / "Call of Duty" / "players"
+                if cand.is_dir():
+                    dirs.append(cand)
+            return _dedupe_paths(dirs)
+
+        if game_id == "rust":
+            for inst in _find_steam_install_locations("rust"):
+                cfg_dir = inst / "cfg"
+                if cfg_dir.is_dir():
+                    dirs.append(cfg_dir)
+            for root in _find_steam_roots():
+                cfg_dir = root / "steamapps" / "common" / "Rust" / "cfg"
+                if cfg_dir.is_dir():
+                    dirs.append(cfg_dir)
+            return _dedupe_paths(dirs)
+
+        if game_id == "tarkov":
+            cand = roaming_app / "Battlestate Games" / "Escape from Tarkov" / "Settings"
+            if cand.is_dir():
+                dirs.append(cand)
+            for docs in docs_dirs:
+                alt = docs / "Escape from Tarkov"
+                if alt.is_dir():
+                    dirs.append(alt)
+            return _dedupe_paths(dirs)
+
+        if game_id == "marvel_rivals":
+            for sub in ("Windows", "WindowsClient"):
+                cand = local_app / "Marvel" / "Saved" / "Config" / sub
+                if cand.is_dir():
+                    dirs.append(cand)
+            return _dedupe_paths(dirs)
+
+        if game_id == "the_finals":
+            for sub in ("WindowsClient", "Windows"):
+                cand = local_app / "Discovery" / "Saved" / "Config" / sub
+                if cand.is_dir():
+                    dirs.append(cand)
+            return _dedupe_paths(dirs)
+
+        if game_id == "deadlock":
+            for inst in _find_steam_install_locations("deadlock"):
+                cfg_dir = inst / "game" / "citadel" / "cfg"
+                if cfg_dir.is_dir():
+                    dirs.append(cfg_dir)
+            for root in _find_steam_roots():
+                cfg_dir = root / "steamapps" / "common" / "Deadlock" / "game" / "citadel" / "cfg"
+                if cfg_dir.is_dir():
+                    dirs.append(cfg_dir)
+                userdata = root / "userdata"
+                if userdata.is_dir():
+                    for vid in userdata.glob("*/1422450/local/cfg"):
+                        if vid.is_dir():
+                            dirs.append(vid)
+            return _dedupe_paths(dirs)
+
+        if game_id == "minecraft":
+            cand = roaming_app / ".minecraft"
+            if cand.is_dir():
+                dirs.append(cand)
+            return dirs
+
+        return dirs
+
+    def discover_config_files(self, game_id: str) -> list[Path]:
+        """Auto-discover real config file(s) for a game (respecting custom per-game config folder)."""
+        custom_dir = self.get_custom_config_dir(game_id)
+        if custom_dir is not None and custom_dir.is_dir():
+            return self._discover_in_dir(game_id, custom_dir)
+
+        local_app = Path(os.environ.get("LOCALAPPDATA", ""))
+        roaming_app = Path(os.environ.get("APPDATA", ""))
+        docs_dirs = _find_documents_dirs()
+        saved_dirs = _find_saved_games_dirs()
+        found: list[Path] = []
+
+        if game_id == "cs2":
+            for inst in _find_steam_install_locations("cs2"):
+                cfg_dir = inst / "game" / "csgo" / "cfg"
+                if cfg_dir.is_dir():
+                    found.append(cfg_dir / "autoexec.cfg")
             for root in _find_steam_roots():
                 userdata = root / "userdata"
                 if userdata.exists():
                     for vid in userdata.glob("*/730/local/cfg/cs2_video.txt"):
-                        if vid.is_file() and vid not in found:
+                        if vid.is_file():
                             found.append(vid)
                 cfg_dir = root / "steamapps" / "common" / "Counter-Strike Global Offensive" / "game" / "csgo" / "cfg"
                 if cfg_dir.is_dir():
-                    autoexec = cfg_dir / "autoexec.cfg"
-                    if autoexec not in found:
-                        found.append(autoexec)
-            return found
+                    found.append(cfg_dir / "autoexec.cfg")
+            return _dedupe_paths(found)
 
         if game_id == "valorant":
             cfg_root = local_app / "VALORANT" / "Saved" / "Config"
@@ -900,19 +1411,21 @@ class GameAutoOptimizer:
                 for ini in cfg_root.glob("*/Windows/GameUserSettings.ini"):
                     if ini.is_file():
                         found.append(ini)
-            return found
+            return _dedupe_paths(found)
 
         if game_id == "apex":
-            cand = user_prof / "Saved Games" / "Respawn" / "Apex" / "local" / "videoconfig.txt"
-            if cand.is_file():
-                found.append(cand)
-            return found
+            for sg in saved_dirs:
+                cand = sg / "Respawn" / "Apex" / "local" / "videoconfig.txt"
+                if cand.is_file():
+                    found.append(cand)
+            return _dedupe_paths(found)
 
         if game_id == "overwatch2":
-            cand = docs / "Overwatch" / "Settings" / "Settings_v0.ini"
-            if cand.is_file():
-                found.append(cand)
-            return found
+            for docs in docs_dirs:
+                cand = docs / "Overwatch" / "Settings" / "Settings_v0.ini"
+                if cand.is_file():
+                    found.append(cand)
+            return _dedupe_paths(found)
 
         if game_id == "fortnite":
             cand = local_app / "FortniteGame" / "Saved" / "Config" / "WindowsClient" / "GameUserSettings.ini"
@@ -921,12 +1434,13 @@ class GameAutoOptimizer:
             return found
 
         if game_id == "r6s":
-            r6_root = docs / "My Games" / "Rainbow Six - Siege"
-            if r6_root.exists():
-                for ini in r6_root.glob("*/GameSettings.ini"):
-                    if ini.is_file():
-                        found.append(ini)
-            return found
+            for docs in docs_dirs:
+                r6_root = docs / "My Games" / "Rainbow Six - Siege"
+                if r6_root.exists():
+                    for ini in r6_root.glob("*/GameSettings.ini"):
+                        if ini.is_file():
+                            found.append(ini)
+            return _dedupe_paths(found)
 
         if game_id == "pubg":
             cand = local_app / "TslGame" / "Saved" / "Config" / "WindowsNoEditor" / "GameUserSettings.ini"
@@ -935,23 +1449,26 @@ class GameAutoOptimizer:
             return found
 
         if game_id == "warzone":
-            players_dir = docs / "Call of Duty" / "players"
-            if players_dir.exists():
-                csts = sorted(
-                    players_dir.glob("options.*.cst"),
-                    key=lambda p: p.stat().st_mtime,
-                    reverse=True,
-                )
-                if csts:
-                    found.append(csts[0])
-            return found
+            csts: list[Path] = []
+            for docs in docs_dirs:
+                players_dir = docs / "Call of Duty" / "players"
+                if players_dir.exists():
+                    csts.extend(p for p in players_dir.glob("options.*.cst") if p.is_file())
+            csts.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+            if csts:
+                found.append(csts[0])
+            return _dedupe_paths(found)
 
         if game_id == "rust":
+            for inst in _find_steam_install_locations("rust"):
+                cand = inst / "cfg" / "client.cfg"
+                if cand.is_file():
+                    found.append(cand)
             for root in _find_steam_roots():
                 cand = root / "steamapps" / "common" / "Rust" / "cfg" / "client.cfg"
-                if cand.is_file() and cand not in found:
+                if cand.is_file():
                     found.append(cand)
-            return found
+            return _dedupe_paths(found)
 
         if game_id == "tarkov":
             cand = roaming_app / "Battlestate Games" / "Escape from Tarkov" / "Settings" / "Graphics.ini"
@@ -960,23 +1477,34 @@ class GameAutoOptimizer:
             return found
 
         if game_id == "marvel_rivals":
-            cand = local_app / "Marvel" / "Saved" / "Config" / "Windows" / "GameUserSettings.ini"
-            if cand.is_file():
-                found.append(cand)
-            return found
+            for sub in ("Windows", "WindowsClient"):
+                cand = local_app / "Marvel" / "Saved" / "Config" / sub / "GameUserSettings.ini"
+                if cand.is_file():
+                    found.append(cand)
+            return _dedupe_paths(found)
 
         if game_id == "the_finals":
-            cand = local_app / "Discovery" / "Saved" / "Config" / "WindowsClient" / "GameUserSettings.ini"
-            if cand.is_file():
-                found.append(cand)
-            return found
+            for sub in ("WindowsClient", "Windows"):
+                cand = local_app / "Discovery" / "Saved" / "Config" / sub / "GameUserSettings.ini"
+                if cand.is_file():
+                    found.append(cand)
+            return _dedupe_paths(found)
 
         if game_id == "deadlock":
+            for inst in _find_steam_install_locations("deadlock"):
+                cand = inst / "game" / "citadel" / "cfg" / "video.txt"
+                if cand.is_file():
+                    found.append(cand)
             for root in _find_steam_roots():
                 cand = root / "steamapps" / "common" / "Deadlock" / "game" / "citadel" / "cfg" / "video.txt"
-                if cand.is_file() and cand not in found:
+                if cand.is_file():
                     found.append(cand)
-            return found
+                userdata = root / "userdata"
+                if userdata.is_dir():
+                    for vid in userdata.glob("*/1422450/local/cfg/video.txt"):
+                        if vid.is_file():
+                            found.append(vid)
+            return _dedupe_paths(found)
 
         if game_id == "minecraft":
             cand = roaming_app / ".minecraft" / "options.txt"
@@ -986,11 +1514,61 @@ class GameAutoOptimizer:
 
         return found
 
-    def get_status(self, game_id: str) -> dict[str, Any]:
+    def resolve_config_dir(
+        self,
+        game_id: str,
+        *,
+        fallback_template: str = "",
+        discovered_files: list[Path] | None = None,
+    ) -> dict[str, Any]:
+        """Resolve the best config directory to display and open for a game."""
+        custom_dir = self.get_custom_config_dir(game_id)
+        if custom_dir is not None:
+            return {
+                "config_dir": str(custom_dir),
+                "config_dir_exists": custom_dir.is_dir(),
+                "config_dir_source": "custom",
+                "custom_config_dir": str(custom_dir),
+            }
+
+        auto_dirs = self._discover_auto_config_dirs(game_id)
+        if auto_dirs:
+            return {
+                "config_dir": str(auto_dirs[0]),
+                "config_dir_exists": True,
+                "config_dir_source": "auto",
+                "custom_config_dir": "",
+            }
+
+        files = discovered_files if discovered_files is not None else self.discover_config_files(game_id)
+        if files:
+            parent = files[0].parent
+            return {
+                "config_dir": str(parent),
+                "config_dir_exists": parent.is_dir(),
+                "config_dir_source": "auto",
+                "custom_config_dir": "",
+            }
+
+        expanded_fallback = os.path.expandvars(fallback_template.strip()) if fallback_template else ""
+        exists = bool(expanded_fallback) and Path(expanded_fallback).is_dir()
+        return {
+            "config_dir": expanded_fallback or fallback_template,
+            "config_dir_exists": exists,
+            "config_dir_source": "auto" if exists else "default",
+            "custom_config_dir": "",
+        }
+
+    def get_status(self, game_id: str, *, fallback_config_path: str = "") -> dict[str, Any]:
         spec = GAME_OPT_SPECS.get(game_id)
         if spec is None:
             raise KeyError(f"Авто-оптимизация для игры '{game_id}' не поддерживается.")
         files = self.discover_config_files(game_id)
+        dir_info = self.resolve_config_dir(
+            game_id,
+            fallback_template=fallback_config_path,
+            discovered_files=files,
+        )
         manifest = self._load_manifest(game_id)
 
         profiles_payload: list[dict[str, Any]] = []
@@ -1013,6 +1591,10 @@ class GameAutoOptimizer:
             "supported": True,
             "detected": len(files) > 0,
             "files": [str(p) for p in files],
+            "config_dir": dir_info["config_dir"],
+            "config_dir_exists": dir_info["config_dir_exists"],
+            "config_dir_source": dir_info["config_dir_source"],
+            "custom_config_dir": dir_info["custom_config_dir"],
             "has_backup": manifest is not None and bool(manifest.get("files")),
             "backup_created_at": manifest.get("created_at") if manifest else None,
             "last_applied_profile": manifest.get("last_profile") if manifest else None,
@@ -1128,12 +1710,25 @@ class GameAutoOptimizer:
                 "Убедитесь, что игра установлена и запускалась хотя бы раз, или выберите файл конфига вручную."
             )
 
-        self._backup_files(game_id, targets, profile=profile)
+        try:
+            self._backup_files(game_id, targets, profile=profile)
+        except PermissionError as exc:
+            raise PermissionError(
+                "Нет прав на сохранение резервной копии конфига (%APPDATA%\\GameEdit\\backups). "
+                "Если GameEdit запущен из защищённой папки (Low Integrity), установите его через установщик в Program Files "
+                "или перенесите сборку в обычную папку на диске."
+            ) from exc
 
         total_changes = 0
         touched: list[str] = []
         for target in targets:
-            changes = self._apply_to_file(game_id, target, profile=profile)
+            try:
+                changes = self._apply_to_file(game_id, target, profile=profile)
+            except PermissionError as exc:
+                raise PermissionError(
+                    f"Нет доступа на запись в файл конфига ({target}). "
+                    "Закройте игру, снимите атрибут «Только чтение» и убедитесь, что GameEdit запущен не из папки с Low Integrity."
+                ) from exc
             total_changes += changes
             touched.append(str(target))
 
@@ -1150,11 +1745,14 @@ class GameAutoOptimizer:
         }
 
     def restore(self, game_id: str) -> dict[str, Any]:
-        manifest = self._load_manifest(game_id)
+        clean = str(game_id or "").strip().lower()
+        if clean not in GAME_OPT_SPECS:
+            raise PermissionError(f"Недопустимый идентификатор игры для отката: {game_id!r}")
+        manifest = self._load_manifest(clean)
         if not manifest or not manifest.get("files"):
             raise FileNotFoundError("Резервная копия для этой игры не найдена.")
 
-        bdir = self._game_backup_dir(game_id).resolve()
+        bdir = self._game_backup_dir(clean)
         restored: list[str] = []
 
         for rec in manifest["files"]:
@@ -1175,7 +1773,7 @@ class GameAutoOptimizer:
 
         shutil.rmtree(bdir, ignore_errors=True)
         return {
-            "game_id": game_id,
+            "game_id": clean,
             "restored_files": restored,
-            "status": self.get_status(game_id),
+            "status": self.get_status(clean),
         }

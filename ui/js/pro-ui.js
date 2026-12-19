@@ -23,9 +23,14 @@ export function syncProBundle(store, bundle) {
   if (bundle.ads) store.ads = bundle.ads;
   if (bundle.preferences) store.preferences = bundle.preferences;
   if (bundle.crosshair_settings) store.crosshairSettings = bundle.crosshair_settings;
+  if (bundle.crosshair_hotkeys) store.crosshairHotkeys = bundle.crosshair_hotkeys;
   if (Array.isArray(bundle.saved_crosshairs)) store.savedCrosshairs = bundle.saved_crosshairs;
   if (Array.isArray(bundle.presets)) store.presets = bundle.presets;
   if (Array.isArray(bundle.history)) store.history = bundle.history;
+  if (bundle.game_watcher) store.gameWatcher = bundle.game_watcher;
+  if (typeof bundle.game_watcher_pro_only === "boolean") {
+    store.gameWatcherProOnly = bundle.game_watcher_pro_only;
+  }
 
   if (Array.isArray(bundle.modules) && store._router) {
     store._router.updateModules(bundle.modules);

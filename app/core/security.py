@@ -19,8 +19,8 @@ from pathlib import Path
 from typing import Any
 
 # Safe text extensions for exports and user-picked game config files
-ALLOWED_EXPORT_EXTENSIONS = frozenset({".cfg", ".txt", ".json", ".ini"})
-ALLOWED_CONFIG_EXTENSIONS = frozenset({".cfg", ".txt", ".ini", ".cst", ".vdf", ".json"})
+ALLOWED_EXPORT_EXTENSIONS = frozenset({".cfg", ".txt", ".json", ".ini", ".cst"})
+ALLOWED_CONFIG_EXTENSIONS = frozenset({".cfg", ".txt", ".ini", ".cst", ".vdf", ".vcfg", ".json"})
 
 # Forbidden system directories for game config optimizer custom_file writes
 _FORBIDDEN_SYSTEM_PREFIXES = (
@@ -28,6 +28,55 @@ _FORBIDDEN_SYSTEM_PREFIXES = (
     r"c:\program files\windowsapps",
     r"c:\programdata\microsoft",
 )
+
+
+def _get_forbidden_prefixes() -> tuple[str, ...]:
+    """Dynamically compute forbidden OS and GameEdit internal directories (lowercase)."""
+    prefixes: list[str] = list(_FORBIDDEN_SYSTEM_PREFIXES)
+    if sys.platform == "win32":
+        for env_key in ("SystemRoot", "WINDIR"):
+            val = os.environ.get(env_key, "").strip()
+            if val:
+                prefixes.append(val.rstrip("\\/").lower())
+        prog_data = os.environ.get("ProgramData", "").strip()
+        if prog_data:
+            prefixes.append(os.path.join(prog_data, "Microsoft").rstrip("\\/").lower())
+        for pf_key in ("ProgramFiles", "ProgramFiles(x86)"):
+            pf = os.environ.get(pf_key, "").strip()
+            if pf:
+                prefixes.append(os.path.join(pf, "WindowsApps").rstrip("\\/").lower())
+                prefixes.append(os.path.join(pf, "GameEdit").rstrip("\\/").lower())
+    try:
+        from app.config import CONFIG, get_roaming_data_dir
+
+        for protected_dir in (
+            CONFIG.user_data_dir,
+            get_roaming_data_dir(),
+            CONFIG.base_dir / "app",
+            CONFIG.base_dir / "ui",
+            CONFIG.base_dir / "owner_tools",
+        ):
+            try:
+                prefixes.append(str(protected_dir.resolve()).rstrip("\\/").lower())
+            except OSError:
+                prefixes.append(str(protected_dir).rstrip("\\/").lower())
+    except Exception:
+        pass
+    # Deduplicate preserving order
+    return tuple(dict.fromkeys(p for p in prefixes if p))
+
+
+def _has_symlink_component(path: Path) -> bool:
+    """Return True if path or any of its existing ancestor directories is a symlink/junction."""
+    try:
+        if path.is_symlink():
+            return True
+        for parent in path.parents:
+            if parent.is_symlink():
+                return True
+    except OSError:
+        return True
+    return False
 
 MAX_EXPORT_BYTES = 2 * 1024 * 1024  # 2 MB
 MAX_IMPORT_BYTES = 1 * 1024 * 1024  # 1 MB
@@ -106,12 +155,19 @@ def restrict_file_to_current_user(path: Path) -> None:
         return
     if sys.platform == "win32":
         try:
+            from app.core.tweaks_engine import is_low_integrity_process
+
+            if is_low_integrity_process():
+                _SECURED_PATHS.add(key)
+                return
             username = os.environ.get("USERNAME", "").strip()
             if not username:
                 return
+            userdomain = os.environ.get("USERDOMAIN", "").strip()
+            principal = f"{userdomain}\\{username}" if userdomain and "\\" not in username else username
             icacls = resolve_system_binary("icacls.exe")
             creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            grant = f"{username}:(OI)(CI)F" if path.is_dir() else f"{username}:(R,W)"
+            grant = f"{principal}:(OI)(CI)F" if path.is_dir() else f"{principal}:(R,W)"
             subprocess.run(
                 [icacls, str(path), "/inheritance:r", "/grant:r", grant],
                 capture_output=True,
@@ -157,6 +213,43 @@ def atomic_write_text(
         raise
 
 
+def atomic_write_bytes(
+    path: Path,
+    content: bytes,
+    *,
+    restrict_acl: bool = False,
+) -> None:
+    """Atomically write binary bytes via a sibling temporary file + os.replace."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if restrict_acl:
+        restrict_file_to_current_user(path.parent)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def sanitize_png_filename(raw_name: str, default_name: str = "gameedit-setup.png") -> str:
+    """Strip directory traversal and enforce a safe .png filename for exported cards."""
+    base = Path(str(raw_name or "")).name.strip()
+    base = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", base)
+    base = base.lstrip(".")
+    if not base:
+        base = default_name
+    stem = Path(base).stem[:80] or "gameedit-setup"
+    return f"{stem}.png"
+
+
 def sanitize_export_filename(raw_name: str, default_name: str = "export.txt") -> str:
     """Strip directory traversal and dangerous extensions from export filenames."""
     base = Path(str(raw_name or "")).name.strip()
@@ -175,8 +268,8 @@ def sanitize_export_filename(raw_name: str, default_name: str = "export.txt") ->
 
 
 def validate_game_config_path(path: Path) -> Path:
-    """Validate that a user-selected config file is safe to read/patch (no symlinks/system files)."""
-    if path.is_symlink():
+    """Validate that a user-selected config file is safe to read/patch (no symlinks/system/app files)."""
+    if _has_symlink_component(path):
         raise PermissionError("Символические ссылки не допускаются для редактирования конфигов.")
     resolved = path.resolve()
     ext = resolved.suffix.lower()
@@ -185,14 +278,30 @@ def validate_game_config_path(path: Path) -> Path:
             f"Недопустимое расширение файла '{ext}'. Разрешены только: {', '.join(sorted(ALLOWED_CONFIG_EXTENSIONS))}."
         )
     norm_lower = str(resolved).lower()
-    for prefix in _FORBIDDEN_SYSTEM_PREFIXES:
-        if norm_lower.startswith(prefix + "\\") or norm_lower == prefix:
-            raise PermissionError("Редактирование системных файлов Windows запрещено.")
+    for prefix in _get_forbidden_prefixes():
+        if norm_lower.startswith(prefix + "\\") or norm_lower.startswith(prefix + "/") or norm_lower == prefix:
+            raise PermissionError("Редактирование системных файлов Windows и внутренних файлов GameEdit запрещено.")
     if resolved.exists():
         if not resolved.is_file():
             raise ValueError("Указанный путь не является обычным файлом.")
         if resolved.stat().st_size > MAX_CONFIG_FILE_BYTES:
             raise ValueError("Файл конфигурации слишком большой (> 5 МБ).")
+    return resolved
+
+
+def validate_game_config_dir(path: Path) -> Path:
+    """Validate that a user-selected config directory is a real, non-system folder (no symlinks/drive roots)."""
+    if _has_symlink_component(path):
+        raise PermissionError("Символические ссылки не допускаются в качестве папки конфига.")
+    resolved = path.resolve()
+    if not resolved.exists() or not resolved.is_dir():
+        raise FileNotFoundError(f"Указанная папка не существует: {resolved}")
+    if resolved == resolved.parent:
+        raise PermissionError("Нельзя выбрать корневой диск целиком в качестве папки конфига.")
+    norm_lower = str(resolved).lower()
+    for prefix in _get_forbidden_prefixes():
+        if norm_lower.startswith(prefix + "\\") or norm_lower.startswith(prefix + "/") or norm_lower == prefix:
+            raise PermissionError("Системные каталоги Windows и внутренние папки GameEdit не допускаются.")
     return resolved
 
 

@@ -151,8 +151,171 @@ def test_system_binary_resolution_and_frontend_csp() -> None:
 
     index_html = (CONFIG.ui_dir / "index.html").read_text(encoding="utf-8")
     assert "Content-Security-Policy" in index_html
-    assert "script-src 'self'" in index_html
+    assert "script-src 'self' 'unsafe-eval'" in index_html
     assert "object-src 'none'" in index_html
 
     app_js = (CONFIG.ui_dir / "js" / "app.js").read_text(encoding="utf-8")
     assert "escapeHtml(err.message)" in app_js
+
+
+def test_bridge_js_appbridge_and_web_server_endpoint_parity() -> None:
+    import re
+
+    bridge_js = (CONFIG.ui_dir / "js" / "bridge.js").read_text(encoding="utf-8")
+    main_py = (CONFIG.base_dir / "main.py").read_text(encoding="utf-8")
+
+    # Guard against PyWebView cold-start HTTP 405 race
+    assert 'typeof window.pywebview.api[method] === "function"' in bridge_js
+
+    invoked_methods = set(re.findall(r'invoke\("([a-z0-9_]+)"', bridge_js))
+    assert len(invoked_methods) >= 40
+
+    missing_on_bridge = [m for m in sorted(invoked_methods) if not hasattr(AppBridge, m)]
+    assert missing_on_bridge == [], f"Methods missing on AppBridge: {missing_on_bridge}"
+
+    missing_in_web = [m for m in sorted(invoked_methods) if f'"{m}":' not in main_py]
+    assert missing_in_web == [], f"Methods missing in main.py --web allowed_methods: {missing_in_web}"
+
+
+def test_restore_game_id_traversal_blocked_across_all_config_services(tmp_path: Path) -> None:
+    from app.core.config_builder import ConfigBuilderService
+    from app.core.config_sens import ConfigSensitivityService
+
+    opt = GameAutoOptimizer(backup_root=tmp_path / "opt_bak")
+    sens = ConfigSensitivityService(optimizer=opt, backup_root=tmp_path / "sens_bak")
+    builder = ConfigBuilderService(optimizer=opt, backup_root=tmp_path / "bld_bak")
+
+    for svc_fn in (opt.restore, sens.restore_sensitivity, builder.restore):
+        with pytest.raises(PermissionError):
+            svc_fn("../../outside")
+
+
+def test_updater_blocks_unsigned_release_traversal_and_verifies_prerelease(tmp_path: Path) -> None:
+    from app.core.updater import AppUpdaterService, UpdateError, build_swap_script, is_newer_version, validate_version_str
+
+    assert is_newer_version("1.2.0-beta.10", "1.2.0-beta.2") is True
+    assert is_newer_version("1.2.0-beta.2", "1.2.0-beta.10") is False
+
+    with pytest.raises(UpdateError):
+        validate_version_str("1.2.0/../../evil")
+
+    fake_unsigned_release = {
+        "tag_name": "v1.2.0",
+        "body": "Unsigned release",
+        "assets": [
+            {
+                "name": "GameEdit_Update_v1.2.0.zip",
+                "size": 1024,
+                "digest": "sha256:" + ("a" * 64),
+                "browser_download_url": "https://github.com/warfsharf-bot/GameEdit/releases/download/v1.2.0/GameEdit_Update_v1.2.0.zip",
+            }
+        ],
+    }
+    install_dir = tmp_path / "install"
+    install_dir.mkdir()
+    svc = AppUpdaterService(
+        current_version="1.1.0",
+        updates_dir=tmp_path / "updates",
+        install_dir=install_dir,
+        is_frozen=True,
+        http_get_text=lambda _url: json.dumps(fake_unsigned_release),
+    )
+    st = svc.check_for_updates()
+    assert st["update_available"] is True
+    assert st["verified_signature"] is False
+    with pytest.raises(PermissionError, match="Ed25519"):
+        svc.start_update(sync=True)
+
+    script = build_swap_script(
+        parent_pid=42,
+        install_dir=tmp_path / "install",
+        payload_dir=tmp_path / "payload",
+        staging_dir=tmp_path / "stage",
+        new_version="1.2.0",
+        log_path=tmp_path / "u.log",
+        expected_exe_sha256="b" * 64,
+    )
+    assert "Move-WithRetry" in script
+    assert "Get-FileHash" in script
+    assert "b" * 64 in script
+
+
+def test_game_watcher_persists_across_store_reload_and_exits_cleanly(tmp_path: Path) -> None:
+    from app.core.game_watcher import GameWatcherService
+
+    store1 = LocalStore(data_dir=tmp_path)
+    store1.update_game_watcher_config(
+        {
+            "enabled": True,
+            "poll_interval_sec": 4.0,
+            "rules": {"cs2": {"enabled": True, "auto_overlay": True, "crosshair_id": "ch1"}},
+        }
+    )
+    store2 = LocalStore(data_dir=tmp_path)
+    loaded = store2.get_game_watcher_config()
+    assert loaded["enabled"] is True
+    assert loaded["rules"]["cs2"]["auto_overlay"] is True
+
+    exited_calls: list[tuple[str, bool]] = []
+    procs = {"cs2.exe", "javaw.exe"}
+    watcher = GameWatcherService(
+        initial_config=loaded,
+        on_game_entered=lambda gid, _r: f"in:{gid}",
+        on_game_exited=lambda gid, stop_ov: (exited_calls.append((gid, stop_ov)), f"out:{gid}")[1],
+        process_lister=lambda: set(procs),
+    )
+    watcher.scan_once(trigger_actions=True)
+    # CS2 closes while unruled Minecraft (javaw.exe) remains open -> overlay MUST still stop
+    procs.remove("cs2.exe")
+    watcher.scan_once(trigger_actions=True)
+    assert exited_calls == [("cs2", True)]
+
+
+def test_tarkov_bom_json_patch_and_free_import_cap_and_secret_packaging_guard(tmp_path: Path) -> None:
+    from app.core.config_builder import ConfigBuilderService
+    from app.core.google_auth import _unprotect_bytes
+    from owner_tools.package_update import package_update
+
+    # 1. Tarkov Graphics.ini with UTF-8 BOM preserves DisplayIndex and updates Resolution
+    eft_dir = tmp_path / "eft"
+    eft_dir.mkdir()
+    gfx = eft_dir / "Graphics.ini"
+    gfx.write_bytes(
+        b"\xef\xbb\xbf"
+        + json.dumps(
+            {
+                "Version": 2,
+                "DisplaySettings": {"DisplayIndex": 1, "AspectRatio": 0, "Resolution": {"Width": 1920, "Height": 1080}},
+            }
+        ).encode("utf-8")
+    )
+    builder = ConfigBuilderService(
+        optimizer=GameAutoOptimizer(backup_root=tmp_path / "opt"),
+        backup_root=tmp_path / "bld",
+    )
+    builder.install("tarkov", {"values": {"resolution": "2560x1440", "fullscreen_mode": "0"}}, custom_dir=str(eft_dir))
+    patched = json.loads(gfx.read_text(encoding="utf-8"))
+    assert patched["DisplaySettings"]["DisplayIndex"] == 1
+    assert patched["DisplaySettings"]["Resolution"] == {"Width": 2560, "Height": 1440}
+
+    # 2. Free tier batch import cannot exceed FREE_MAX_PRESETS (3)
+    bridge = AppBridge(store=LocalStore(data_dir=tmp_path / "store"))
+    try:
+        items = [{"name": f"P{i}", "game_id": "cs2", "sensitivity": 1.0 + i * 0.1, "dpi": 800} for i in range(10)]
+        res = bridge.import_presets({"content": json.dumps({"presets": items})})
+        assert res["ok"] is True
+        assert len(res["data"]["presets"]) <= 3
+    finally:
+        bridge.shutdown()
+
+    # 3. Unencrypted b64: token blobs are rejected on Windows
+    if sys.platform == "win32":
+        assert _unprotect_bytes("b64:eyJhY2Nlc3NfdG9rZW4iOiJmb3JnZWQifQ==") == b""
+
+    # 4. package_update refuses to pack if a secret file is inside dist/
+    bad_dist = tmp_path / "dist_bad"
+    (bad_dist / "_internal").mkdir(parents=True)
+    (bad_dist / "GameEdit.exe").write_bytes(b"MZ")
+    (bad_dist / "_internal" / "admin_emails.json").write_text("[]", encoding="utf-8")
+    with pytest.raises(PermissionError):
+        package_update(dist_dir=bad_dist, out_dir=tmp_path / "out", version="1.1.0")

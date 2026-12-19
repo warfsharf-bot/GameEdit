@@ -27,7 +27,7 @@ class CrosshairModule:
             "Интерактивный редактор прицелов с экспортом в CS2 и VALORANT",
             "Сохранение личной коллекции прицелов в аккаунт с экспортом/импортом",
             "Каталог 18 готовых прицелов про-игроков и тактических оверлеев",
-            "Нативный Win32 click-through оверлей на выбранный монитор",
+            "Экранный оверлей прицела поверх окон на выбранный монитор",
         ),
     )
 
@@ -59,10 +59,17 @@ class CrosshairModule:
                     "gap",
                     "outline",
                     "outlineThickness",
+                    "outlineColor",
                     "dot",
+                    "dotSize",
                     "tStyle",
+                    "rotation",
+                    "ring",
+                    "ringRadius",
+                    "ringThickness",
                     "alpha",
                     "colorIdx",
+                    "customColor",
                 )
                 if k in payload
             }
@@ -87,7 +94,7 @@ class CrosshairModule:
         }
         return json.dumps(payload, ensure_ascii=False, indent=2)
 
-    def import_saved_json(self, raw_json: str) -> dict[str, Any]:
+    def import_saved_json(self, raw_json: str, *, max_total: int | None = None) -> dict[str, Any]:
         validate_json_import_size(raw_json)
         try:
             data = json.loads(raw_json)
@@ -97,5 +104,5 @@ class CrosshairModule:
         items = data.get("crosshairs") if isinstance(data, dict) else data
         if not isinstance(items, list):
             raise ValueError("Файл должен содержать список прицелов (crosshairs).")
-        added = self._store.import_saved_crosshairs(items)
+        added = self._store.import_saved_crosshairs(items, max_total=max_total)
         return {"added": added, "crosshairs": self.list_saved()}

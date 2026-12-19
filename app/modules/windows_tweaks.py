@@ -34,6 +34,8 @@ class WindowsTweaksModule:
         enabled_count = sum(1 for t in tweaks if t["enabled"])
         return {
             "is_admin": self._engine.is_admin,
+            "integrity_level": self._engine.integrity_level,
+            "is_low_integrity": self._engine.is_low_integrity,
             "total_count": len(tweaks),
             "enabled_count": enabled_count,
             "tweaks": tweaks,

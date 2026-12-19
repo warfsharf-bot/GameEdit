@@ -111,7 +111,7 @@ def test_bridge_and_local_store(tmp_path: Path, registry: GameRegistry) -> None:
     boot = bridge.get_bootstrap()
     assert boot["ok"] is True
     assert len(boot["data"]["games"]) >= 20
-    assert len(boot["data"]["modules"]) == 6
+    assert len(boot["data"]["modules"]) == 7
 
     conv = bridge.convert(
         {
@@ -143,3 +143,76 @@ def test_bridge_and_local_store(tmp_path: Path, registry: GameRegistry) -> None:
     deleted = bridge.delete_preset(preset_id)
     assert deleted["data"]["deleted"] is True
     assert len(bridge.list_presets()["data"]) == 0
+
+
+def test_marvel_rivals_and_the_finals_yaw_accuracy(registry: GameRegistry) -> None:
+    cs2 = registry.get("cs2")
+    val = registry.get("valorant")
+    mr = registry.get("marvel_rivals")
+    finals = registry.get("the_finals")
+
+    # Valorant -> Marvel Rivals is exactly 4x (0.07 / 0.0175 = 4.0)
+    res_mr = convert_sensitivity(
+        val, mr, ConversionRequest("valorant", "marvel_rivals", sensitivity=0.4, source_dpi=800, target_dpi=800)
+    )
+    assert math.isclose(res_mr.target_sensitivity, 1.6, rel_tol=1e-5)
+
+    # CS2 -> THE FINALS is exactly 22x (0.022 / 0.001 = 22.0)
+    res_fin = convert_sensitivity(
+        cs2, finals, ConversionRequest("cs2", "the_finals", sensitivity=1.5, source_dpi=800, target_dpi=800)
+    )
+    assert math.isclose(res_fin.target_sensitivity, 33.0, rel_tol=1e-5)
+
+
+def test_zero_sensitivity_allowed_for_minecraft_and_pubg(registry: GameRegistry) -> None:
+    cs2 = registry.get("cs2")
+    mc = registry.get("minecraft")
+    pubg = registry.get("pubg")
+
+    res_mc = convert_sensitivity(
+        mc, cs2, ConversionRequest("minecraft", "cs2", sensitivity=0.0, source_dpi=800, target_dpi=800)
+    )
+    assert res_mc.target_sensitivity > 0 and res_mc.cm_per_360 > 0
+
+    res_pubg = convert_sensitivity(
+        pubg, cs2, ConversionRequest("pubg", "cs2", sensitivity=0.0, source_dpi=800, target_dpi=800)
+    )
+    assert res_pubg.target_sensitivity > 0 and res_pubg.cm_per_360 > 0
+
+
+def test_converter_persists_fov_in_prefs_and_history_and_survives_readonly_prefs(
+    tmp_path: Path, registry: GameRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = LocalStore(data_dir=tmp_path)
+    bridge = AppBridge(registry=registry, store=store)
+    try:
+        conv = bridge.convert(
+            {
+                "source_game_id": "rust",
+                "target_game_id": "pubg",
+                "sensitivity": 0.5,
+                "source_dpi": 800,
+                "target_dpi": 800,
+                "source_fov": 75,
+                "target_fov": 103,
+                "record_history": True,
+            }
+        )
+        assert conv["ok"] is True
+        prefs = store.get_preferences()
+        assert prefs["last_source_fov"] == 75.0
+        assert prefs["last_target_fov"] == 103.0
+
+        hist = bridge.list_history()["data"]
+        assert hist[0]["source_fov"] == 75.0
+        assert hist[0]["target_fov"] == 103.0
+
+        def _deny() -> None:
+            raise PermissionError("Read-only store")
+
+        monkeypatch.setattr(store, "_save", _deny)
+        upd = bridge.update_preferences({"sync_dpi": False})
+        assert upd["ok"] is True
+        assert upd["data"]["sync_dpi"] is False
+    finally:
+        bridge.shutdown()

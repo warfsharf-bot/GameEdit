@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,15 +18,75 @@ def get_base_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
-def get_user_data_dir() -> Path:
-    """Return persistent directory for user profiles, presets, and history."""
+def _is_low_integrity_windows() -> bool:
+    """Return True if running on Windows with Low Mandatory Integrity Level (S-1-16-4096)."""
+    if sys.platform != "win32":
+        return False
+    try:
+        from app.core.tweaks_engine import is_low_integrity_process
+
+        return bool(is_low_integrity_process())
+    except Exception:
+        return False
+
+
+def get_roaming_data_dir() -> Path:
+    """Return the standard %APPDATA%/GameEdit directory."""
     appdata = os.environ.get("APPDATA")
     if appdata:
-        path = Path(appdata) / __app_name__
-    else:
-        path = get_base_dir() / "data"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
+        return Path(appdata) / __app_name__
+    return get_base_dir() / "data"
+
+
+_LOW_INTEGRITY_SEED_FILES: tuple[str, ...] = (
+    "state.json",
+    "license.dat",
+    "google_tokens.json",
+    "admin_emails.json",
+    "owner_key.dat",
+    "monetization_override.json",
+    "admin_issued_keys.json",
+    "gist_publish.dat",
+)
+
+
+def _seed_low_integrity_dir(low_dir: Path, roaming_dir: Path) -> None:
+    """Copy missing user state/auth/license/admin files from Roaming to LocalLow."""
+    if low_dir == roaming_dir or not roaming_dir.is_dir():
+        return
+    for name in _LOW_INTEGRITY_SEED_FILES:
+        src = roaming_dir / name
+        dst = low_dir / name
+        if src.is_file() and not dst.exists():
+            try:
+                shutil.copy2(src, dst)
+            except OSError:
+                pass
+
+
+def get_user_data_dir() -> Path:
+    """Return persistent writable directory for user profiles, presets, and history.
+
+    In normal Medium/High integrity uses %APPDATA%/GameEdit.
+    In Windows Low Integrity (e.g. launching from a Low-MIC folder), uses the
+    OS-designated %USERPROFILE%/AppData/LocalLow/GameEdit so writes never stall or fail.
+    """
+    roaming = get_roaming_data_dir()
+    if _is_low_integrity_windows():
+        profile = os.environ.get("USERPROFILE")
+        if profile:
+            low_dir = Path(profile) / "AppData" / "LocalLow" / __app_name__
+            try:
+                low_dir.mkdir(parents=True, exist_ok=True)
+                _seed_low_integrity_dir(low_dir, roaming)
+                return low_dir
+            except OSError:
+                pass
+    try:
+        roaming.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
+    return roaming
 
 
 @dataclass(frozen=True)

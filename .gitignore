@@ -8,9 +8,15 @@ dist/
 .tmp/
 .gemini/
 .pytest_cache/
+pytest-of-*/
+tmp*/
+EBWebView/
+*.key
+*.pem
 app/data/google_oauth.json
 app/data/oauth.dat
 owner_tools/ed25519_private.key
+owner_tools/*.key
 telegram_bot/.env
 telegram_bot/bot_data/
 app/data/admin_emails.json

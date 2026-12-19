@@ -259,16 +259,22 @@ def test_navigation_structure_and_visual_assets_exist(tmp_path: Path) -> None:
     modules = boot["data"]["modules"]
     mod_ids = [m["id"] for m in modules]
     assert "utilities" not in mod_ids
-    assert mod_ids == ["converter", "games", "crosshair", "windows_tweaks", "profiles", "settings"]
+    assert mod_ids == ["converter", "games", "crosshair", "windows_tweaks", "profiles", "mouse_lab", "settings"]
 
     settings_mod = next(m for m in modules if m["id"] == "settings")
     assert settings_mod["position"] == "bottom"
 
     for logo_id in VALID_LOGOS:
         assert (CONFIG.ui_dir / "assets" / "logos" / f"{logo_id}.svg").exists()
-    assert len(VALID_THEMES) == 6
+    assert len(VALID_THEMES) == 8
+    assert "obsidian_dark" in VALID_THEMES
+    assert "custom" in VALID_THEMES
     for banner in ("converter", "games", "crosshair", "tweaks", "profiles", "settings"):
         assert (CONFIG.ui_dir / "assets" / "banners" / f"{banner}.svg").exists()
+    assert (CONFIG.ui_dir / "js" / "banners.js").exists()
+    tokens_css = (CONFIG.ui_dir / "css" / "tokens.css").read_text(encoding="utf-8")
+    assert 'data-theme="obsidian_dark"' in tokens_css
+    assert "--banner-bg-1" in tokens_css
 
     # Verify Windows .ico app icon exists with valid ICO header
     assert CONFIG.icon_file.exists()
@@ -421,5 +427,76 @@ def test_google_oauth_rejects_csrf_state_mismatch_and_handles_cancel(tmp_path: P
     assert cancelled["ok"] is True
     assert cancelled["data"]["status"] == "cancelled"
     assert bridge.list_accounts()["data"] == []
+
+    bridge.shutdown()
+
+
+def test_obsidian_dark_and_custom_theme_persistence_and_sanitization(tmp_path: Path) -> None:
+    bridge, mock_state = _make_mock_google_bridge(tmp_path)
+    bridge.save_google_oauth_config(
+        {"client_id": "111222333-theme.apps.googleusercontent.com", "client_secret": "GOCSPX-secret"}
+    )
+
+    # 1. Switch to the new pure Obsidian Dark theme
+    dark_res = bridge.update_account({"theme": "obsidian_dark"})
+    assert dark_res["ok"] is True
+    assert dark_res["data"]["active_account"]["theme"] == "obsidian_dark"
+
+    # 2. Configure a full custom theme with both valid and out-of-range/malformed inputs
+    custom_res = bridge.update_account(
+        {
+            "theme": "custom",
+            "custom_theme": {
+                "name": "  OLED Neon Lime  ",
+                "bg_app": "#050507",
+                "bg_sidebar": "#0A0A0D",
+                "bg_surface": "#121218",
+                "bg_input": "not-a-color",
+                "accent": "#22FF66",
+                "accent_secondary": "#00D4FF",
+                "text_primary": "#FAFAFA",
+                "text_secondary": "#A1A1AA",
+                "border_color": "#22FF66",
+                "banner_auto": False,
+                "banner_bg_1": "#08120B",
+                "banner_bg_2": "#091820",
+                "banner_art_opacity": 140,
+                "glow_intensity": -25,
+                "border_strength": 150,
+                "radius": 99,
+                "font_preset": "mono",
+            },
+        }
+    )
+    assert custom_res["ok"] is True
+    ct = custom_res["data"]["active_account"]["custom_theme"]
+    assert custom_res["data"]["active_account"]["theme"] == "custom"
+    assert ct["name"] == "OLED Neon Lime"
+    assert ct["bg_app"] == "#050507"
+    assert ct["bg_sidebar"] == "#0a0a0d"
+    assert ct["bg_input"] == "#0f121a"  # sanitized fallback
+    assert ct["accent"] == "#22ff66"
+    assert ct["banner_auto"] is False
+    assert ct["banner_bg_1"] == "#08120b"
+    assert ct["banner_art_opacity"] == 100  # clamped
+    assert ct["glow_intensity"] == 0  # clamped
+    assert ct["border_strength"] == 150
+    assert ct["radius"] == 24  # clamped
+    assert ct["font_preset"] == "mono"
+
+    # 3. Verify persistence across fresh LocalStore reload
+    reloaded = LocalStore(data_dir=tmp_path)
+    reloaded_acc = reloaded.get_active_account()
+    assert reloaded_acc["theme"] == "custom"
+    assert reloaded_acc["custom_theme"]["name"] == "OLED Neon Lime"
+    assert reloaded_acc["custom_theme"]["accent"] == "#22ff66"
+    assert reloaded_acc["custom_theme"]["banner_auto"] is False
+
+    # 4. Verify guest -> Google migration inherits custom theme too
+    completed = _complete_loopback_login(bridge, mock_state["opened_urls"])
+    google_acc = completed["bundle"]["active_account"]
+    assert google_acc["theme"] == "custom"
+    assert google_acc["custom_theme"]["name"] == "OLED Neon Lime"
+    assert google_acc["custom_theme"]["font_preset"] == "mono"
 
     bridge.shutdown()

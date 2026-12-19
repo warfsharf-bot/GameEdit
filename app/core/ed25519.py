@@ -8,6 +8,7 @@ Used for asymmetric offline license verification in GameEdit:
 from __future__ import annotations
 
 import hashlib
+import hmac
 import secrets
 
 # Curve25519 / Edwards25519 constants (RFC 8032 Section 5.1)
@@ -153,4 +154,4 @@ def verify(public_key: bytes, message: bytes, signature: bytes) -> bool:
     k = int.from_bytes(_sha512(signature[:32] + public_key + message), "little") % _L
     lhs = _point_mul(s, _BASE)
     rhs = _point_add(r_pt, _point_mul(k, a_pt))
-    return _point_compress(lhs) == _point_compress(rhs)
+    return hmac.compare_digest(_point_compress(lhs), _point_compress(rhs))

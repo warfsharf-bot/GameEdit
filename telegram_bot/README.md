@@ -1,17 +1,32 @@
-# GameEdit PRO — Telegram-бот продаж (Stars + СБП + Ed25519)
+# GameEdit PRO — Telegram-бот продаж (Stars + Tribute СБП + Lava.top СБП + Ed25519)
 
 Автономный Telegram-бот на чистом Python (только стандартная библиотека, без `pip install`) для продажи лицензионных ключей **GameEdit PRO** **без ИП и самозанятости**, с обязательной привязкой каждого ключа к **Google email** покупателя.
 
 ## Способы оплаты (без ИП и самозанятости)
-1. **⭐ Telegram Stars (`ENABLE_STARS=1`)** — работает **сразу из коробки**, без регистраций и provider token. Покупатель оплачивает звёздами внутри Telegram → бот мгновенно подписывает ключ Ed25519 (`GEPRO-...`) и выдаёт его автоматически. Вывод звёзд доступен через Fragment (TON) в настройках бота (`@BotFather` / Telegram Balance).
-2. **💸 Перевод по СБП / карте (`SBP_DETAILS=...`)** — деньги приходят напрямую на вашу карту без комиссий. Покупатель видит реквизиты, переводит сумму и скидывает скриншот чека → чек прилетает вам в Telegram с кнопкой **«✅ Подтвердить и выдать ключ»** → одним нажатием бот сам подписывает Ed25519-ключ и отправляет покупателю.
-3. **💳 ЮKassa (`YOOKASSA_PROVIDER_TOKEN=...`)** — опционально, можно подключить в любой момент позже.
+1. **⚡ Tribute (`TRIBUTE_API_KEY` + `TRIBUTE_URL_*`) — авто-СБП и карты РФ внутри Telegram**
+   - Покупатель оплачивает по СБП прямо в мини-приложении `@tribute` → Tribute присылает подписанный HMAC-SHA256 вебхук на `POST /webhook/tribute` → бот мгновенно генерирует и отправляет ключ `GEPRO-...`.
+   - Если клиент оплатил в Tribute до диалога с ботом, бот сам напишет ему и попросит Google email, после чего сразу выдаст привязанный ключ.
+2. **💳 Lava.top (`LAVA_WEBHOOK_SECRET` + `LAVA_URL_*`) — авто-СБП и карты РФ через браузер**
+   - Принимает СБП в рублях и карты РФ, вывод на РФ-карты/СБП/USDT.
+   - По вебхуку `POST /webhook/lava` бот мгновенно подписывает ключ на `buyer.email`, присылает его в Telegram (если клиент известен) или выдаёт по команде `/claim user@gmail.com`.
+3. **⭐ Telegram Stars (`ENABLE_STARS=1`)** — работает сразу из коробки без регистраций.
+4. **💸 Ручной перевод по СБП / карте (`SBP_DETAILS=...`)** — покупатель отправляет чек, владелец нажимает «✅ Подтвердить и выдать ключ».
+5. **💳 ЮKassa (`YOOKASSA_PROVIDER_TOKEN=...`)** — опционально, при переходе на НПД/ИП.
 
 ## Запуск за 1 минуту
-1. Проверьте `telegram_bot/.env` (`BOT_TOKEN` уже прописан, `ENABLE_STARS=1` уже включён).
+1. Скопируйте `telegram_bot/.env.example` → `telegram_bot/.env` и укажите `BOT_TOKEN` и `ADMIN_TELEGRAM_IDS` (узнать свой ID можно командой `/myid`).
 2. Запустите `telegram_bot\run_bot.bat` (или `python -m telegram_bot.bot`).
-3. Напишите своему боту `/myid` → скопируйте число в `ADMIN_TELEGRAM_IDS=` в `telegram_bot/.env`.
-4. *(По желанию)* Добавьте `SBP_DETAILS=+7 (...) Банк (Имя)` в `.env` и перезапустите бота — появится оплата переводом по СБП.
+3. Для автоматических СБП-вебхуков (Tribute / Lava.top):
+   - Укажите `WEBHOOK_PORT=8088` в `telegram_bot/.env` и проксируйте HTTPS на порт `8088` (Nginx / Caddy / Cloudflare Tunnel).
+   - **Tribute:** вставьте `TRIBUTE_API_KEY`, ссылки `TRIBUTE_URL_*` и ID продуктов `TRIBUTE_PRODUCT_*`, а в настройках Tribute укажите Webhook URL `https://ваш-домен/webhook/tribute`.
+   - **Lava.top:** вставьте `LAVA_WEBHOOK_SECRET`, ссылки `LAVA_URL_*` и ID офферов `LAVA_OFFER_*`, а в настройках Lava.top укажите Webhook URL `https://ваш-домен/webhook/lava`.
+   - Проверка работы сервера: `GET https://ваш-домен/health` → `{"ok": true, "service": "gameedit-webhooks"}`.
+
+## Команды покупателя
+- `/start` — главное меню и выбор тарифа (поддерживаются deep-link: `/start plan_monthly`, `plan_yearly`, `plan_lifetime`)
+- `/mykeys` — все оплаченные ключи
+- `/claim user@gmail.com` — забрать ключ после оплаты через сайт Lava.top
+- `/help` — инструкция по активации в GameEdit
 
 ## Команды владельца (только `ADMIN_TELEGRAM_IDS`)
 - `/admin` — статистика пользователей, заказов, выручки в ₽ и ⭐

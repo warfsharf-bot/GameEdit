@@ -287,6 +287,7 @@ def build_cs2_autoexec(options: dict[str, Any]) -> str:
     """Generate a clean, well-commented CS2 autoexec.cfg from UI options."""
     sens = float(options.get("sensitivity", 1.25))
     zoom_ratio = float(options.get("zoom_sensitivity_ratio", 1.0))
+    m_yaw = float(options.get("m_yaw", 0.022))
     fps_max = int(options.get("fps_max", 0))
     viewmodel = str(options.get("viewmodel_preset", "classic"))
     radar_scale = float(options.get("radar_scale", 0.4))
@@ -301,7 +302,7 @@ def build_cs2_autoexec(options: dict[str, Any]) -> str:
         "// --- Мышь и чувствительность ---",
         f"sensitivity {sens:.3f}",
         f"zoom_sensitivity_ratio {zoom_ratio:.4f}",
-        "m_yaw 0.022",
+        f"m_yaw {m_yaw:.5f}".rstrip("0").rstrip(".") if abs(m_yaw - 0.022) > 1e-6 else "m_yaw 0.022",
         "",
         "// --- Производительность и сеть ---",
         f"fps_max {fps_max}",
@@ -354,3 +355,85 @@ def build_cs2_autoexec(options: dict[str, Any]) -> str:
         ]
     )
     return "\n".join(lines)
+
+
+# Standard 7-iteration Perfect Sensitivity Approximation (PSA) Method multipliers
+PSA_MULTIPLIERS: tuple[tuple[float, float], ...] = (
+    (0.50, 1.50),
+    (0.60, 1.40),
+    (0.70, 1.30),
+    (0.80, 1.20),
+    (0.85, 1.15),
+    (0.90, 1.10),
+    (0.95, 1.05),
+)
+
+
+def calculate_psa_step(
+    *,
+    base_sensitivity: float,
+    iteration: int = 1,
+    choice: str | None = None,
+    decimals: int = 4,
+) -> dict[str, Any]:
+    """Compute current PSA low/high pair and advance base sensitivity when a choice is given."""
+    base = float(base_sensitivity)
+    if base <= 0 or base > 10000:
+        raise ValueError("Базовая чувствительность должна быть больше 0.")
+    step = int(iteration)
+    if step < 1 or step > len(PSA_MULTIPLIERS):
+        raise ValueError(f"Номер итерации PSA должен быть от 1 до {len(PSA_MULTIPLIERS)}.")
+
+    low_mult, high_mult = PSA_MULTIPLIERS[step - 1]
+    low_val = round(base * low_mult, decimals)
+    high_val = round(base * high_mult, decimals)
+
+    if choice is None:
+        return {
+            "iteration": step,
+            "total_iterations": len(PSA_MULTIPLIERS),
+            "base": round(base, decimals),
+            "low": low_val,
+            "high": high_val,
+            "low_mult": low_mult,
+            "high_mult": high_mult,
+            "done": False,
+            "final_sensitivity": None,
+        }
+
+    pick = str(choice).strip().lower()
+    if pick not in ("low", "high"):
+        raise ValueError("Выбор PSA должен быть 'low' или 'high'.")
+
+    chosen_val = low_val if pick == "low" else high_val
+    next_base = round((base + chosen_val) / 2.0, decimals)
+    is_done = step >= len(PSA_MULTIPLIERS)
+
+    if is_done:
+        return {
+            "iteration": step,
+            "total_iterations": len(PSA_MULTIPLIERS),
+            "base": next_base,
+            "chosen": pick,
+            "chosen_value": chosen_val,
+            "low": low_val,
+            "high": high_val,
+            "done": True,
+            "final_sensitivity": next_base,
+        }
+
+    next_step = step + 1
+    next_low_m, next_high_m = PSA_MULTIPLIERS[next_step - 1]
+    return {
+        "iteration": next_step,
+        "total_iterations": len(PSA_MULTIPLIERS),
+        "base": next_base,
+        "chosen": pick,
+        "chosen_value": chosen_val,
+        "low": round(next_base * next_low_m, decimals),
+        "high": round(next_base * next_high_m, decimals),
+        "low_mult": next_low_m,
+        "high_mult": next_high_m,
+        "done": False,
+        "final_sensitivity": None,
+    }

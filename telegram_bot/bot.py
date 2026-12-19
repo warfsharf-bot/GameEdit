@@ -23,6 +23,7 @@ from telegram_bot.config import load_config  # noqa: E402
 from telegram_bot.db import BotDatabase  # noqa: E402
 from telegram_bot.handlers import GameEditBotRouter  # noqa: E402
 from telegram_bot.tg_api import TelegramAPIError, TelegramBotAPI  # noqa: E402
+from telegram_bot.webhooks import PaymentWebhookProcessor, WebhookServer  # noqa: E402
 
 
 def _setup_logging() -> None:
@@ -46,6 +47,11 @@ def run_forever(env_file: Path | None = None) -> int:
     db = BotDatabase(cfg.db_path)
     api = TelegramBotAPI(cfg.bot_token)
     router = GameEditBotRouter(cfg, db, api)
+    webhook_server: WebhookServer | None = None
+    if cfg.has_webhooks:
+        processor = PaymentWebhookProcessor(cfg, db, api)
+        webhook_server = WebhookServer(processor, host=cfg.webhook_host, port=cfg.webhook_port)
+        webhook_server.start()
 
     stop_requested = False
 
@@ -62,10 +68,14 @@ def run_forever(env_file: Path | None = None) -> int:
         me = api.get_me()
         bot_username = me.get("username", "unknown")
         methods = []
+        if cfg.has_tribute:
+            methods.append("Tribute(СБП)")
+        if cfg.has_lava:
+            methods.append("Lava.top(СБП)")
         if cfg.enable_stars:
             methods.append("Stars")
         if cfg.has_sbp:
-            methods.append("СБП")
+            methods.append("СБП(ручной)")
         if cfg.has_yookassa:
             methods.append("ЮKassa")
         logger.info(
@@ -81,6 +91,7 @@ def run_forever(env_file: Path | None = None) -> int:
                 [
                     {"command": "start", "description": "Купить GameEdit PRO"},
                     {"command": "mykeys", "description": "Мои лицензионные ключи"},
+                    {"command": "claim", "description": "Забрать ключ по email (Lava.top)"},
                     {"command": "help", "description": "Как активировать ключ"},
                 ]
             )
@@ -115,6 +126,8 @@ def run_forever(env_file: Path | None = None) -> int:
                     offset = upd_id + 1
                     db.set_last_update_id(upd_id)
     finally:
+        if webhook_server is not None:
+            webhook_server.stop()
         db.close()
         logger.info("Бот остановлен.")
     return 0

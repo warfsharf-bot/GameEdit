@@ -1,7 +1,9 @@
 """Configuration loader and plan catalog for the GameEdit PRO Telegram Sales Bot.
 
-Supports three payment methods (individually or combined, zero paperwork required):
+Supports five payment methods (individually or combined, zero paperwork required):
 - Telegram Stars (`ENABLE_STARS=1`) — 100% automatic instant Ed25519 key delivery, no IP/self-employment needed.
+- Tribute (`TRIBUTE_API_KEY` + `TRIBUTE_URL_*`) — automatic SBP / RU-card payments inside Telegram with HMAC webhook key delivery.
+- Lava.top (`LAVA_WEBHOOK_SECRET` + `LAVA_URL_*`) — automatic SBP / RU-card web checkout with webhook key delivery & /claim.
 - Manual SBP / Card transfer (`SBP_DETAILS=...`) — buyer sends receipt, owner clicks Approve in Telegram -> auto key mint.
 - YooKassa Telegram Payments (`YOOKASSA_PROVIDER_TOKEN=...`, optional).
 """
@@ -9,7 +11,7 @@ Supports three payment methods (individually or combined, zero paperwork require
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from telegram_bot.crypto import EXPECTED_PUBLIC_KEY_HEX, public_key_from_seed
@@ -59,6 +61,15 @@ class BotConfig:
     tax_system_code: int = 2
     poll_timeout: int = 25
     ads_contact: str = ""
+    webhook_host: str = "0.0.0.0"
+    webhook_port: int = 0
+    tribute_api_key: str = ""
+    tribute_urls: dict[str, str] = field(default_factory=dict)
+    tribute_product_map: dict[str, str] = field(default_factory=dict)
+    lava_api_key: str = ""
+    lava_webhook_secret: str = ""
+    lava_urls: dict[str, str] = field(default_factory=dict)
+    lava_offer_map: dict[str, str] = field(default_factory=dict)
 
     @property
     def has_sbp(self) -> bool:
@@ -67,6 +78,47 @@ class BotConfig:
     @property
     def has_yookassa(self) -> bool:
         return bool(self.yookassa_provider_token.strip())
+
+    @property
+    def has_tribute(self) -> bool:
+        return any(bool(v.strip()) for v in self.tribute_urls.values())
+
+    @property
+    def has_lava(self) -> bool:
+        return any(bool(v.strip()) for v in self.lava_urls.values())
+
+    @property
+    def has_webhooks(self) -> bool:
+        return int(self.webhook_port) > 0
+
+    def get_tribute_url(self, plan_id: str) -> str:
+        return str(self.tribute_urls.get(plan_id, "") or "").strip()
+
+    def get_lava_url(self, plan_id: str) -> str:
+        return str(self.lava_urls.get(plan_id, "") or "").strip()
+
+    def resolve_plan_by_external(
+        self,
+        external_id: str | None,
+        *,
+        mapping: dict[str, str],
+        amount_rub: float | None = None,
+    ) -> PlanSpec | None:
+        ext = str(external_id or "").strip()
+        if ext and ext in mapping:
+            found = self.get_plan(mapping[ext])
+            if found is not None:
+                return found
+        if ext:
+            found = self.get_plan(ext)
+            if found is not None:
+                return found
+        if amount_rub is not None and amount_rub > 0:
+            rounded = int(round(float(amount_rub)))
+            matches = [p for p in self.plans if p.price_rub == rounded]
+            if len(matches) == 1:
+                return matches[0]
+        return None
 
     def get_plan(self, plan_key: str) -> PlanSpec | None:
         key = str(plan_key or "").strip().lower()
@@ -217,10 +269,55 @@ def load_config(env_file: Path | None = None) -> BotConfig:
     sbp_details = _env("SBP_DETAILS", dotenv, "")
     provider_token = _env("YOOKASSA_PROVIDER_TOKEN", dotenv, "")
 
-    if not enable_stars and not sbp_details and not provider_token:
+    webhook_host = _env("WEBHOOK_HOST", dotenv, "127.0.0.1") or "127.0.0.1"
+    webhook_port_raw = _env("WEBHOOK_PORT", dotenv, "0")
+    webhook_port = _parse_int(webhook_port_raw, name="WEBHOOK_PORT", minimum=0) if webhook_port_raw else 0
+
+    tribute_api_key = _env("TRIBUTE_API_KEY", dotenv, "")
+    tribute_urls = {
+        k: v
+        for k, v in {
+            "pro_monthly": _env("TRIBUTE_URL_MONTHLY", dotenv, ""),
+            "pro_yearly": _env("TRIBUTE_URL_YEARLY", dotenv, ""),
+            "pro_lifetime": _env("TRIBUTE_URL_LIFETIME", dotenv, ""),
+        }.items()
+        if v
+    }
+    tribute_product_map = {
+        ext: pid
+        for pid, ext in (
+            ("pro_monthly", _env("TRIBUTE_PRODUCT_MONTHLY", dotenv, "")),
+            ("pro_yearly", _env("TRIBUTE_PRODUCT_YEARLY", dotenv, "")),
+            ("pro_lifetime", _env("TRIBUTE_PRODUCT_LIFETIME", dotenv, "")),
+        )
+        if ext
+    }
+
+    lava_api_key = _env("LAVA_API_KEY", dotenv, "")
+    lava_webhook_secret = _env("LAVA_WEBHOOK_SECRET", dotenv, "")
+    lava_urls = {
+        k: v
+        for k, v in {
+            "pro_monthly": _env("LAVA_URL_MONTHLY", dotenv, ""),
+            "pro_yearly": _env("LAVA_URL_YEARLY", dotenv, ""),
+            "pro_lifetime": _env("LAVA_URL_LIFETIME", dotenv, ""),
+        }.items()
+        if v
+    }
+    lava_offer_map = {
+        ext: pid
+        for pid, ext in (
+            ("pro_monthly", _env("LAVA_OFFER_MONTHLY", dotenv, "")),
+            ("pro_yearly", _env("LAVA_OFFER_YEARLY", dotenv, "")),
+            ("pro_lifetime", _env("LAVA_OFFER_LIFETIME", dotenv, "")),
+        )
+        if ext
+    }
+
+    if not enable_stars and not sbp_details and not provider_token and not tribute_urls and not lava_urls:
         raise ValueError(
-            "Не включён ни один способ оплаты! Включите ENABLE_STARS=1, укажите SBP_DETAILS "
-            "или добавьте YOOKASSA_PROVIDER_TOKEN в telegram_bot/.env."
+            "Не включён ни один способ оплаты! Включите ENABLE_STARS=1, настройте Tribute / Lava.top, "
+            "укажите SBP_DETAILS или добавьте YOOKASSA_PROVIDER_TOKEN в telegram_bot/.env."
         )
 
     admin_ids = _parse_admin_ids(_env("ADMIN_TELEGRAM_IDS", dotenv))
@@ -283,4 +380,13 @@ def load_config(env_file: Path | None = None) -> BotConfig:
         vat_code=vat_code,
         tax_system_code=tax_system_code,
         poll_timeout=poll_timeout,
+        webhook_host=webhook_host,
+        webhook_port=webhook_port,
+        tribute_api_key=tribute_api_key,
+        tribute_urls=tribute_urls,
+        tribute_product_map=tribute_product_map,
+        lava_api_key=lava_api_key,
+        lava_webhook_secret=lava_webhook_secret,
+        lava_urls=lava_urls,
+        lava_offer_map=lava_offer_map,
     )

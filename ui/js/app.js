@@ -7,15 +7,30 @@ import { createAdminView } from "./modules/admin.js";
 import { createConverterView } from "./modules/converter.js";
 import { createGamesHubView } from "./modules/games_hub.js";
 import { createCrosshairView } from "./modules/crosshair.js";
+import { createMouseLabView } from "./modules/mouse_lab.js";
 import { createWindowsTweaksView } from "./modules/windows_tweaks.js";
 import { createProfilesView } from "./modules/profiles.js";
 import { createSettingsView } from "./modules/settings.js";
 import { openProUpgradeModal, syncProBundle, updateSidebarProBadge } from "./pro-ui.js";
 import { applyAppearance } from "./theme.js";
 import { escapeHtml, showToast } from "./ui-helpers.js";
+import {
+  openAppUpdateModal,
+  syncUpdateState,
+  triggerUpdateCheck,
+  updateSidebarUpdateButton,
+} from "./updater-ui.js";
 
 const store = {
   app: { name: "GameEdit", version: "1.1.0" },
+  update: {
+    status: "idle",
+    current_version: "1.1.0",
+    latest_version: "1.1.0",
+    update_available: false,
+    can_self_update: false,
+    progress_pct: 0,
+  },
   games: [],
   accounts: [],
   activeAccount: null,
@@ -25,6 +40,7 @@ const store = {
   ads: { hide_ads_for_pro: true, slots: {} },
   preferences: {},
   crosshairSettings: {},
+  crosshairHotkeys: null,
   savedCrosshairs: [],
   crosshairCatalog: [],
   presets: [],
@@ -34,6 +50,10 @@ const store = {
   overlay: { active: false, monitors: [] },
   gameHubs: [],
   proPlayers: [],
+  configSensSupport: {},
+  gameWatcher: null,
+  gameWatcherProOnly: false,
+  trayAvailable: false,
   currentAim: {
     gameId: "cs2",
     sensitivity: 1.25,
@@ -46,6 +66,11 @@ async function boot() {
   try {
     const data = await api.getBootstrap();
     store.app = data.app;
+    if (data.update) {
+      store.update = { ...store.update, ...data.update };
+    } else {
+      store.update.current_version = data.app?.version || store.update.current_version;
+    }
     store.games = data.games;
     store.accounts = data.accounts || [];
     store.activeAccount = data.active_account || null;
@@ -55,6 +80,7 @@ async function boot() {
     store.ads = data.ads || store.ads;
     store.preferences = data.preferences || {};
     store.crosshairSettings = data.crosshair_settings || {};
+    store.crosshairHotkeys = data.crosshair_hotkeys || null;
     store.savedCrosshairs = data.saved_crosshairs || [];
     store.crosshairCatalog = data.crosshair_catalog || [];
     store.presets = data.presets || [];
@@ -64,13 +90,20 @@ async function boot() {
     store.overlay = data.overlay || { active: false, monitors: [] };
     store.gameHubs = data.game_hubs || [];
     store.proPlayers = data.pro_players || [];
+    store.configSensSupport = data.config_sens_support || {};
+    store.gameWatcher = data.game_watcher || null;
+    store.gameWatcherProOnly = Boolean(data.game_watcher_pro_only);
+    store.trayAvailable = Boolean(data.tray_available);
 
     applyAppearance(store.activeAccount);
     updateSidebarProBadge(store);
+    updateSidebarUpdateButton(store);
 
-    const versionEl = document.getElementById("sidebar-version");
-    if (versionEl) {
-      versionEl.textContent = `v${store.app.version} · GameEdit`;
+    const updateBtn = document.getElementById("sidebar-update-btn");
+    if (updateBtn) {
+      updateBtn.addEventListener("click", () => {
+        openAppUpdateModal(store, { autoCheck: true });
+      });
     }
 
     const router = new ModuleRouter({
@@ -86,6 +119,7 @@ async function boot() {
         crosshair: createCrosshairView(store),
         windows_tweaks: createWindowsTweaksView(store),
         profiles: createProfilesView(store),
+        mouse_lab: createMouseLabView(store),
         settings: createSettingsView(store),
         admin: createAdminView(store),
       },
@@ -121,6 +155,39 @@ async function boot() {
 
     router.init(data.modules, "converter");
 
+    // Live Game Watcher sidebar pill (shown when a supported game is running)
+    const watcherPillEl = document.getElementById("sidebar-watcher-pill");
+    const gamesByIdMap = Object.fromEntries((store.games || []).map((g) => [g.id, g]));
+    store._syncWatcherPill = (st) => {
+      if (!watcherPillEl) return;
+      const activeId = st?.active_game;
+      if (activeId) {
+        const g = gamesByIdMap[activeId];
+        watcherPillEl.textContent = `● В игре: ${g?.short_name || activeId}`;
+        watcherPillEl.classList.remove("hidden");
+      } else {
+        watcherPillEl.classList.add("hidden");
+      }
+    };
+    if (watcherPillEl) {
+      watcherPillEl.addEventListener("click", () => router.navigate("mouse_lab", { tab: "watcher" }));
+    }
+    store._syncWatcherPill(store.gameWatcher);
+    const pollWatcher = () => {
+      if (document.hidden || !store.gameWatcher?.config?.enabled) return;
+      api
+        .getWatcherStatus()
+        .then((st) => {
+          store.gameWatcher = st;
+          store._syncWatcherPill(st);
+        })
+        .catch(() => {});
+    };
+    setInterval(pollWatcher, 5000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) pollWatcher();
+    });
+
     // Silent background Remote Config sync (Ed25519 verified, 0ms boot delay)
     api
       .syncRemoteConfig()
@@ -133,6 +200,15 @@ async function boot() {
         }
       })
       .catch(() => {});
+
+    // Silent background app update check (0ms boot delay)
+    setTimeout(() => {
+      triggerUpdateCheck(store, { silent: true })
+        .then((st) => {
+          if (st) syncUpdateState(store, st);
+        })
+        .catch(() => {});
+    }, 1200);
   } catch (err) {
     document.getElementById("view-root").innerHTML = `
       <div class="card">

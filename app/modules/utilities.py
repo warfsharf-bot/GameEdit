@@ -9,6 +9,7 @@ from app.core.utilities_engine import (
     SCOPE_PROFILES,
     build_cs2_autoexec,
     calculate_ads_sensitivity,
+    calculate_psa_step,
     calculate_stretch_resolution,
 )
 from app.modules.base import ModuleDescriptor
@@ -67,6 +68,14 @@ class UtilitiesModule:
     def generate_autoexec(self, payload: dict[str, Any]) -> dict[str, Any]:
         content = build_cs2_autoexec(payload)
         return {"filename": "autoexec.cfg", "content": content}
+
+    def calculate_psa(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return calculate_psa_step(
+            base_sensitivity=float(payload["base_sensitivity"]),
+            iteration=int(payload.get("iteration", 1)),
+            choice=(str(payload["choice"]) if payload.get("choice") not in (None, "") else None),
+            decimals=int(payload.get("decimals", 4)),
+        )
 
     def get_overlay_state(self) -> dict[str, Any]:
         return self._overlay.get_state()

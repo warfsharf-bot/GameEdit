@@ -84,6 +84,10 @@ PRO_FEATURES: dict[str, dict[str, str]] = {
         "title": "Безлимит профилей и прицелов",
         "description": "До 200 профилей сенсы и 200 сохранённых прицелов на каждый аккаунт (в Free — до 3).",
     },
+    "game_watcher": {
+        "title": "Game Watcher (авто-профили при запуске игр)",
+        "description": "Автоматическое переключение прицела и включение оверлея прицела при запуске и выходе из 17 поддерживаемых игр.",
+    },
 }
 
 
@@ -242,6 +246,13 @@ class LicenseManager:
         self._payment_url = payment_url
         self._open_browser = open_browser or webbrowser.open
         self._lock = threading.RLock()
+        self._status_cache: tuple[int, str, float, dict[str, Any]] | None = None
+
+    def _license_mtime_ns(self) -> int:
+        try:
+            return self._file.stat().st_mtime_ns
+        except OSError:
+            return -1
 
     def _read_stored_key(self) -> str:
         with self._lock:
@@ -288,9 +299,22 @@ class LicenseManager:
         }
 
     def get_status(self, *, active_email: str = "", now: int | None = None) -> dict[str, Any]:
+        email_key = str(active_email or "").strip().lower()
+        if now is None:
+            mtime = self._license_mtime_ns()
+            mono = time.monotonic()
+            with self._lock:
+                if self._status_cache is not None:
+                    c_mtime, c_email, c_ts, c_val = self._status_cache
+                    if c_mtime == mtime and c_email == email_key and (mono - c_ts) < 60.0:
+                        return {**c_val, "plans": list(c_val["plans"]), "limits": dict(c_val["limits"])}
+
         status = self._base_payload()
         stored_key = self._read_stored_key()
         if not stored_key:
+            if now is None:
+                with self._lock:
+                    self._status_cache = (self._license_mtime_ns(), email_key, time.monotonic(), dict(status))
             return status
 
         try:
@@ -315,6 +339,9 @@ class LicenseManager:
             )
         except LicenseError as exc:
             status["error"] = str(exc)
+        if now is None:
+            with self._lock:
+                self._status_cache = (self._license_mtime_ns(), email_key, time.monotonic(), dict(status))
         return status
 
     def is_pro(self, *, active_email: str = "") -> bool:
@@ -328,10 +355,13 @@ class LicenseManager:
         cleaned = "".join(str(raw_key or "").split())
         verify_license_key(cleaned, public_key=self._public_key, active_email=active_email)
         self._write_stored_key(cleaned)
+        with self._lock:
+            self._status_cache = None
         return self.get_status(active_email=active_email)
 
     def deactivate(self, *, active_email: str = "") -> dict[str, Any]:
         with self._lock:
+            self._status_cache = None
             try:
                 self._file.unlink(missing_ok=True)
             except OSError:

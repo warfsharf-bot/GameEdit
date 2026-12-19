@@ -59,6 +59,10 @@ def test_autoexec_builder_contains_expected_commands() -> None:
     assert 'bind "mwheeldown" "+jump"' in cfg
     assert "cl_crosshairsize 3" in cfg
     assert "host_writeconfig" in cfg
+    assert "m_yaw 0.022" in cfg
+
+    stretched_cfg = build_cs2_autoexec({"sensitivity": 1.25, "m_yaw": 0.0165})
+    assert "m_yaw 0.0165" in stretched_cfg
 
 
 def test_profiles_export_import_and_pro_players(tmp_path: Path) -> None:
