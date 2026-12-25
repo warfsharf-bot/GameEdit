@@ -1035,26 +1035,53 @@ def _read_static_hardware_info() -> dict[str, Any]:
 
 
 def get_fullscreen_compatibility() -> dict[str, Any]:
-    """Check whether Windows Fullscreen Optimizations (FSO) is globally disabled or an FSE app is active."""
+    """Check whether Windows Fullscreen Optimizations (FSO) or MPO is blocked in registry or FSE is active."""
     fso_disabled = False
     exclusive_active = False
     notif_state = 0
+    blockers: list[str] = []
     if sys.platform == "win32":
         if winreg is not None:
-            try:
-                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"System\GameConfigStore") as k:
-                    def _q(name: str) -> int | None:
-                        try:
-                            return int(winreg.QueryValueEx(k, name)[0])
-                        except (OSError, TypeError, ValueError):
-                            return None
+            def _q_dword(hive: int, subkey: str, name: str) -> int | None:
+                try:
+                    with winreg.OpenKey(hive, subkey) as k:
+                        return int(winreg.QueryValueEx(k, name)[0])
+                except (OSError, TypeError, ValueError):
+                    return None
 
-                    fse_mode = _q("GameDVR_FSEBehaviorMode")
-                    honor_compat = _q("GameDVR_DXGIHonorFSEWindowsCompatible")
-                    if fse_mode == 2 or honor_compat == 1:
-                        fso_disabled = True
-            except OSError:
-                pass
+            fse_mode = _q_dword(winreg.HKEY_CURRENT_USER, r"System\GameConfigStore", "GameDVR_FSEBehaviorMode")
+            fse_beh = _q_dword(winreg.HKEY_CURRENT_USER, r"System\GameConfigStore", "GameDVR_FSEBehavior")
+            dse_beh = _q_dword(winreg.HKEY_CURRENT_USER, r"System\GameConfigStore", "GameDVR_DSEBehavior")
+            honor_compat = _q_dword(
+                winreg.HKEY_CURRENT_USER, r"System\GameConfigStore", "GameDVR_DXGIHonorFSEWindowsCompatible"
+            )
+            policy_dvr = _q_dword(
+                winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Policies\Microsoft\Windows\GameDVR", "AllowGameDVR"
+            )
+            dwm_overlay_test = _q_dword(
+                winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\Dwm", "OverlayTestMode"
+            )
+            gfx_disable_ov = _q_dword(
+                winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "DisableOverlays"
+            )
+
+            if fse_mode == 2:
+                blockers.append("GameDVR_FSEBehaviorMode=2")
+            if fse_beh == 2:
+                blockers.append("GameDVR_FSEBehavior=2")
+            if dse_beh == 2:
+                blockers.append("GameDVR_DSEBehavior=2")
+            if honor_compat == 1:
+                blockers.append("GameDVR_DXGIHonorFSEWindowsCompatible=1")
+            if policy_dvr == 0:
+                blockers.append("Policy AllowGameDVR=0")
+            if dwm_overlay_test == 5:
+                blockers.append("DWM OverlayTestMode=5 (MPO выключен)")
+            if gfx_disable_ov == 1:
+                blockers.append("GraphicsDrivers DisableOverlays=1 (MPO выключен)")
+
+            fso_disabled = bool(blockers)
+
         if _shell32 is not None:
             try:
                 st = ctypes.c_int(0)
@@ -1066,33 +1093,88 @@ def get_fullscreen_compatibility() -> dict[str, Any]:
                 pass
     return {
         "fso_disabled_globally": fso_disabled,
+        "blockers": blockers,
         "exclusive_fullscreen_active": exclusive_active,
         "notification_state": notif_state,
     }
 
 
 def enable_fullscreen_overlay_compatibility() -> dict[str, Any]:
-    """Restore Windows default Fullscreen Optimizations (Independent Flip / MPO) in HKCU\\System\\GameConfigStore.
+    """Restore Windows Fullscreen Optimizations (FSO) & Multi-Plane Overlay (MPO) for DX11/DX12/Vulkan fullscreen games.
 
-    Allows anti-cheat-safe layered overlays (FPS & Crosshair) to appear over DX11/DX12/Vulkan fullscreen games
-    without DLL injection and without adding DWM composition latency.
+    Clears global FSO/DSE disables in HKCU\\System\\GameConfigStore, enables Win11 SwapEffectUpgradeEnable,
+    and (when elevated) removes HKLM Group Policy AllowGameDVR=0 and DWM/GraphicsDrivers MPO disables so
+    anti-cheat-safe layered overlays (FPS & Crosshair) render natively over Fullscreen games without DLL injection.
     """
     if sys.platform != "win32" or winreg is None:
-        return {"changed": False, "compatibility": get_fullscreen_compatibility()}
+        return {"changed": False, "reboot_recommended": False, "compatibility": get_fullscreen_compatibility()}
+
     changed = False
-    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"System\GameConfigStore", 0, winreg.KEY_SET_VALUE) as k:
-        for val_name, target_val in (
-            ("GameDVR_FSEBehaviorMode", 0),
-            ("GameDVR_FSEBehavior", 0),
-            ("GameDVR_DXGIHonorFSEWindowsCompatible", 0),
-            ("GameDVR_HonorUserFSEBehaviorMode", 0),
-        ):
-            try:
-                winreg.SetValueEx(k, val_name, 0, winreg.REG_DWORD, target_val)
+    reboot_recommended = False
+
+    # 1. HKCU\System\GameConfigStore — restore FSO/DSE flags (keeps background clip recording GameDVR_Enabled untouched)
+    try:
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"System\GameConfigStore", 0, winreg.KEY_SET_VALUE) as k:
+            for val_name, target_val in (
+                ("GameDVR_FSEBehaviorMode", 0),
+                ("GameDVR_FSEBehavior", 0),
+                ("GameDVR_DSEBehavior", 0),
+                ("GameDVR_DXGIHonorFSEWindowsCompatible", 0),
+                ("GameDVR_HonorUserFSEBehaviorMode", 0),
+            ):
+                try:
+                    winreg.SetValueEx(k, val_name, 0, winreg.REG_DWORD, target_val)
+                    changed = True
+                except OSError:
+                    pass
+    except OSError:
+        pass
+
+    # 2. HKCU\Software\Microsoft\DirectX\UserGpuPreferences — ensure Win11 Flip Model optimization is enabled
+    try:
+        dx_key_path = r"Software\Microsoft\DirectX\UserGpuPreferences"
+        cur_str = ""
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, dx_key_path) as rk:
+                cur_str = str(winreg.QueryValueEx(rk, "DirectXUserGlobalSettings")[0] or "")
+        except OSError:
+            cur_str = ""
+        if "SwapEffectUpgradeEnable=1" not in cur_str:
+            parts = [p for p in cur_str.split(";") if p.strip() and not p.strip().startswith("SwapEffectUpgradeEnable=")]
+            parts.append("SwapEffectUpgradeEnable=1")
+            new_str = ";".join(parts) + ";"
+            with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, dx_key_path, 0, winreg.KEY_SET_VALUE) as wk:
+                winreg.SetValueEx(wk, "DirectXUserGlobalSettings", 0, winreg.REG_SZ, new_str)
                 changed = True
-            except OSError:
-                pass
-    return {"changed": changed, "compatibility": get_fullscreen_compatibility()}
+    except OSError:
+        pass
+
+    # 3. HKLM policies & DWM/MPO overrides (requires Admin; silently skipped if non-elevated)
+    for subkey, val_name, bad_val in (
+        (r"SOFTWARE\Policies\Microsoft\Windows\GameDVR", "AllowGameDVR", 0),
+        (r"SOFTWARE\Microsoft\Windows\Dwm", "OverlayTestMode", 5),
+        (r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "DisableOverlays", 1),
+    ):
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_LOCAL_MACHINE, subkey, 0, winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE
+            ) as hk:
+                try:
+                    cur_v = int(winreg.QueryValueEx(hk, val_name)[0])
+                except (OSError, TypeError, ValueError):
+                    cur_v = None
+                if cur_v == bad_val:
+                    winreg.DeleteValue(hk, val_name)
+                    changed = True
+                    reboot_recommended = True
+        except OSError:
+            pass
+
+    return {
+        "changed": changed,
+        "reboot_recommended": reboot_recommended,
+        "compatibility": get_fullscreen_compatibility(),
+    }
 
 
 class _PdhGpuReader:

@@ -256,3 +256,15 @@ def test_bridge_fps_overlay_auto_start_on_init(tmp_path: Path) -> None:
         assert st["data"]["visible_now"] is False
     finally:
         bridge.shutdown()
+
+
+def test_fullscreen_compatibility_reports_blockers_list() -> None:
+    from app.core.fps_telemetry import get_fullscreen_compatibility
+
+    compat = get_fullscreen_compatibility()
+    assert isinstance(compat["fso_disabled_globally"], bool)
+    assert isinstance(compat["blockers"], list)
+    assert isinstance(compat["exclusive_fullscreen_active"], bool)
+    assert isinstance(compat["notification_state"], int)
+    assert compat["fso_disabled_globally"] == bool(compat["blockers"])
+

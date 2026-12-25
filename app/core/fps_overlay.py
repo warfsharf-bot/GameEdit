@@ -899,13 +899,17 @@ if sys.platform == "win32":
                 with _FPS_INSTANCES_LOCK:
                     mgr = _FPS_INSTANCES_BY_HWND.get(hwnd_key)
                 if mgr is not None:
+                    if msg == WM_DISPLAYCHANGE:
+                        list_monitors(force_refresh=True)
                     mgr._apply_layout_and_timer(hwnd_key)
+                    mgr._arm_topmost_burst(hwnd_key)
                     return 0
             elif msg == WM_APP_FG_CHANGED:
                 with _FPS_INSTANCES_LOCK:
                     mgr = _FPS_INSTANCES_BY_HWND.get(hwnd_key)
                 if mgr is not None:
                     mgr._on_foreground_event(hwnd_key)
+                    mgr._arm_topmost_burst(hwnd_key)
                     return 0
             elif msg == WM_TIMER:
                 with _FPS_INSTANCES_LOCK:
@@ -919,6 +923,9 @@ if sys.platform == "win32":
                             hwnd, HWND_TOPMOST, 0, 0, 0, 0,
                             SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
                         )
+                elif wparam == 3:
+                    if mgr is not None:
+                        mgr._step_topmost_burst(hwnd_key)
                 return 0
             elif msg == WM_CLOSE:
                 _user32.DestroyWindow(hwnd)
@@ -926,6 +933,7 @@ if sys.platform == "win32":
             elif msg == WM_DESTROY:
                 _user32.KillTimer(hwnd, 1)
                 _user32.KillTimer(hwnd, 2)
+                _user32.KillTimer(hwnd, 3)
                 with _FPS_INSTANCES_LOCK:
                     _FPS_INSTANCES_BY_HWND.pop(hwnd_key, None)
                 _user32.PostQuitMessage(0)
@@ -1236,6 +1244,7 @@ class FpsOverlayManager:
         self._self_pid = os.getpid()
         self._pid_path_cache: dict[int, tuple[str, str]] = {}
         self._last_rect: tuple[int, int, int, int] = (0, 0, 0, 0)
+        self._topmost_burst_left: int = 0
         self._last_snapshot: dict[str, Any] = self._telemetry.get_snapshot()
         self._gdip_cache: _GdipSurfaceCache | None = None
         self._apply_telemetry_target_locked()
@@ -1749,6 +1758,20 @@ class FpsOverlayManager:
     def _on_foreground_event(self, hwnd: int) -> None:
         self._sync_visibility_and_render(hwnd, force_reposition=True)
 
+    def _arm_topmost_burst(self, hwnd: int) -> None:
+        """Schedule 4 fast TOPMOST re-assertions (every 180ms) after focus/mode switches so DX11 FSO games stay behind."""
+        self._topmost_burst_left = 4
+        _user32.SetTimer(hwnd, 3, 180, None)
+
+    def _step_topmost_burst(self, hwnd: int) -> None:
+        if self._topmost_burst_left <= 0:
+            _user32.KillTimer(hwnd, 3)
+            return
+        self._topmost_burst_left -= 1
+        self._sync_visibility_and_render(hwnd, force_reposition=True)
+        if self._topmost_burst_left <= 0:
+            _user32.KillTimer(hwnd, 3)
+
     def _on_refresh_tick(self, hwnd: int) -> None:
         self._sync_visibility_and_render(hwnd, force_reposition=False)
 
@@ -1817,7 +1840,7 @@ class FpsOverlayManager:
             )
 
             self._apply_layout_and_timer(hwnd)
-            _user32.SetTimer(hwnd, 2, 700, None)
+            _user32.SetTimer(hwnd, 2, 500, None)
             self._ready_event.set()
 
             msg = wintypes.MSG()

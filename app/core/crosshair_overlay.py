@@ -34,8 +34,14 @@ WM_DESTROY = 0x0002
 WM_PAINT = 0x000F
 WM_CLOSE = 0x0010
 WM_ERASEBKGND = 0x0014
+WM_DISPLAYCHANGE = 0x007E
 WM_TIMER = 0x0113
 WM_APP_UPDATE = 0x8001
+WM_APP_FG_CHANGED = 0x8002
+
+EVENT_SYSTEM_FOREGROUND = 0x0003
+WINEVENT_OUTOFCONTEXT = 0x0000
+WINEVENT_SKIPOWNPROCESS = 0x0002
 
 LWA_COLORKEY = 0x00000001
 LWA_ALPHA = 0x00000002
@@ -134,6 +140,16 @@ if sys.platform == "win32":
     WNDPROC = ctypes.WINFUNCTYPE(
         ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
     )
+    WINEVENTPROC = ctypes.WINFUNCTYPE(
+        None,
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.HWND,
+        wintypes.LONG,
+        wintypes.LONG,
+        wintypes.DWORD,
+        wintypes.DWORD,
+    )
     MONITORENUMPROC = ctypes.WINFUNCTYPE(
         wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM
     )
@@ -230,6 +246,13 @@ if sys.platform == "win32":
     _user32.SetTimer.restype = ctypes.c_size_t
     _user32.KillTimer.argtypes = [wintypes.HWND, ctypes.c_size_t]
     _user32.KillTimer.restype = wintypes.BOOL
+    _user32.SetWinEventHook.argtypes = [
+        wintypes.DWORD, wintypes.DWORD, wintypes.HMODULE, WINEVENTPROC,
+        wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
+    ]
+    _user32.SetWinEventHook.restype = wintypes.HANDLE
+    _user32.UnhookWinEvent.argtypes = [wintypes.HANDLE]
+    _user32.UnhookWinEvent.restype = wintypes.BOOL
 
     _user32.EnumDisplayMonitors.argtypes = [wintypes.HDC, ctypes.POINTER(wintypes.RECT), MONITORENUMPROC, wintypes.LPARAM]
     _user32.EnumDisplayMonitors.restype = wintypes.BOOL
@@ -265,22 +288,39 @@ if sys.platform == "win32":
                 if mgr is not None:
                     mgr._paint(hwnd_key)
                     return 0
-            elif msg == WM_APP_UPDATE:
+            elif msg in (WM_APP_UPDATE, WM_DISPLAYCHANGE):
                 with _INSTANCES_LOCK:
                     mgr = _INSTANCES_BY_HWND.get(hwnd_key)
                 if mgr is not None:
+                    if msg == WM_DISPLAYCHANGE:
+                        list_monitors(force_refresh=True)
                     mgr._apply_window_attributes(hwnd_key)
                     return 0
+            elif msg == WM_APP_FG_CHANGED:
+                with _INSTANCES_LOCK:
+                    mgr = _INSTANCES_BY_HWND.get(hwnd_key)
+                if mgr is not None and not mgr._runtime_hidden:
+                    _user32.SetWindowPos(
+                        hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW
+                    )
+                    _user32.SetTimer(hwnd, 2, 220, None)
+                return 0
             elif msg == WM_TIMER:
-                _user32.SetWindowPos(
-                    hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
-                )
+                with _INSTANCES_LOCK:
+                    mgr = _INSTANCES_BY_HWND.get(hwnd_key)
+                if wparam == 2:
+                    _user32.KillTimer(hwnd, 2)
+                if mgr is None or not mgr._runtime_hidden:
+                    _user32.SetWindowPos(
+                        hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW
+                    )
                 return 0
             elif msg == WM_CLOSE:
                 _user32.DestroyWindow(hwnd)
                 return 0
             elif msg == WM_DESTROY:
                 _user32.KillTimer(hwnd, 1)
+                _user32.KillTimer(hwnd, 2)
                 with _INSTANCES_LOCK:
                     _INSTANCES_BY_HWND.pop(hwnd_key, None)
                 _user32.PostQuitMessage(0)
@@ -292,8 +332,20 @@ if sys.platform == "win32":
             except Exception:
                 return 0
 
-    # Keep this WNDPROC alive forever at module scope so its libffi trampoline is never freed
+    def _global_fg_hook_impl(
+        _hook: Any, _event: int, _fg_hwnd: int, _id_obj: int, _id_child: int, _tid: int, _ms: int
+    ) -> None:
+        try:
+            with _INSTANCES_LOCK:
+                hwnds = list(_INSTANCES_BY_HWND.keys())
+            for h in hwnds:
+                _user32.PostMessageW(h, WM_APP_FG_CHANGED, 0, 0)
+        except Exception:
+            pass
+
+    # Keep WNDPROC & WinEvent callbacks alive forever at module scope so libffi trampolines are never freed
     _IMMORTAL_WNDPROC = WNDPROC(_global_wnd_proc_impl)
+    _IMMORTAL_FG_HOOK = WINEVENTPROC(_global_fg_hook_impl)
 
     def _ensure_window_class_registered(hinstance: Any) -> None:
         global _CLASS_REGISTERED
@@ -671,6 +723,7 @@ class CrosshairOverlayManager:
 
     def _run_loop(self) -> None:
         hwnd: int | None = None
+        fg_hook: Any = None
         try:
             hinstance = _kernel32.GetModuleHandleW(None)
             _ensure_window_class_registered(hinstance)
@@ -707,8 +760,18 @@ class CrosshairOverlayManager:
                 self._hwnd = hwnd
                 self._active = True
 
+            fg_hook = _user32.SetWinEventHook(
+                EVENT_SYSTEM_FOREGROUND,
+                EVENT_SYSTEM_FOREGROUND,
+                None,
+                _IMMORTAL_FG_HOOK,
+                0,
+                0,
+                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
+            )
+
             self._apply_window_attributes(hwnd)
-            _user32.SetTimer(hwnd, 1, 1500, None)
+            _user32.SetTimer(hwnd, 1, 600, None)
             self._ready_event.set()
 
             msg = wintypes.MSG()
@@ -716,6 +779,11 @@ class CrosshairOverlayManager:
                 _user32.TranslateMessage(ctypes.byref(msg))
                 _user32.DispatchMessageW(ctypes.byref(msg))
         finally:
+            if fg_hook:
+                try:
+                    _user32.UnhookWinEvent(fg_hook)
+                except Exception:
+                    pass
             if hwnd is not None:
                 with _INSTANCES_LOCK:
                     _INSTANCES_BY_HWND.pop(hwnd, None)

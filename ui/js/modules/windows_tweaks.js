@@ -396,7 +396,16 @@ export function createWindowsTweaksView(store) {
           fpsOsdState = res.state;
           store.fpsOverlay = res.state;
         }
-        showToast("Совместимость с полноэкранными играми (FSO) включена. Перезапустите игру для эффекта.");
+        const stillBlocked = Boolean(res?.compatibility?.fso_disabled_globally);
+        if (stillBlocked) {
+          showToast("Не все системные ключи удалось изменить — запустите GameEdit от имени администратора и нажмите кнопку ещё раз.");
+        } else {
+          showToast(
+            res?.reboot_recommended
+              ? "FSO и MPO включены! Перезагрузите ПК, чтобы Windows применила системные параметры DWM/MPO для Fullscreen."
+              : "Совместимость с полноэкранными играми (FSO) включена. Перезапустите игру для эффекта."
+          );
+        }
       } catch (err) {
         showToast(err.message);
       } finally {
@@ -938,6 +947,9 @@ export function createWindowsTweaksView(store) {
       const attachMode = cfg.attach_mode || "games";
       const targetProc = cfg.target_process || "";
       const fsoDisabled = Boolean(fpsOsdState?.fullscreen_compat?.fso_disabled_globally);
+      const fsoBlockers = Array.isArray(fpsOsdState?.fullscreen_compat?.blockers)
+        ? fpsOsdState.fullscreen_compat.blockers
+        : [];
       const statusBadge = formatOsdStatusBadge(fpsOsdState);
       const pos = cfg.position || "top_left";
       const alignJustify = pos.endsWith("_right") ? "flex-end" : pos.endsWith("_center") ? "center" : "flex-start";
@@ -1008,9 +1020,9 @@ export function createWindowsTweaksView(store) {
                 <div class="tweaks-banner-left">
                   <span class="status-dot warn"></span>
                   <div>
-                    <div style="font-weight:700">В Windows отключена «Оптимизация во весь экран» (FSO) — оверлей скрывается в полноэкранных играх</div>
+                    <div style="font-weight:700">В Windows заблокирован показ оверлея поверх полноэкранных игр (FSO / MPO)</div>
                     <div class="card-caption">
-                      Без DLL-инъекций Windows скрывает любые окна поверх эксклюзивного Fullscreen. Включите FSO (стандарт Win 10/11 без потери FPS и задержки) или используйте в игре «Окно без рамки» (Borderless).
+                      Найдено: ${escapeHtml(fsoBlockers.join(", ") || "FSO отключён")}. Включите совместимость Fullscreen (стандарт Win 10/11 без потери FPS и задержки) — оверлей появится даже в режиме «Полноэкранный».
                     </div>
                   </div>
                 </div>
