@@ -355,10 +355,12 @@ def test_ui_labels_and_installer_clean_of_removed_badges_and_legacy_copy() -> No
     fps_overlay_py = (CONFIG.base_dir / "app" / "core" / "fps_overlay.py").read_text(encoding="utf-8")
     iss_text = (CONFIG.base_dir / "installer" / "GameEdit.iss").read_text(encoding="utf-8")
 
-    # No "Open Source" or "100% локально" UI labels remain
-    for content in (settings_js, pro_ui_js, index_html):
+    # No "Open Source", "100% локально", or awkward "без сетапа" UI labels remain
+    updater_ui_js = (CONFIG.ui_dir / "js" / "updater-ui.js").read_text(encoding="utf-8")
+    for content in (settings_js, pro_ui_js, index_html, updater_ui_js):
         assert "Open Source" not in content
         assert "100% локально" not in content
+        assert "без сетапа" not in content.lower()
 
     # Installer upgrade copy has no stale Google/PRO references
     assert "Google" not in iss_text

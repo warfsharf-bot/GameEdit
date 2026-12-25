@@ -740,7 +740,7 @@ export function createWindowsTweaksView(store) {
         <section class="card" id="wt-rollback-center-card">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
-              <h2 class="card-title">Центр откатов (Unified Rollback Center)</h2>
+              <h2 class="card-title">Центр откатов</h2>
               <div class="card-caption">
                 Прозрачный список всех изменений Windows и бэкапов конфигов игр, внесённых GameEdit. Любой пункт можно откатить по отдельности или сбросить всё разом.
               </div>
@@ -859,7 +859,7 @@ export function createWindowsTweaksView(store) {
         <section class="card" id="wt-shader-cache-card">
           <div class="card-header" style="flex-wrap:wrap;gap:10px">
             <div>
-              <h2 class="card-title">Очистка кэша шейдеров (Shader Cache)</h2>
+              <h2 class="card-title">Очистка кэша шейдеров</h2>
               <div class="card-caption">
                 ${escapeHtml(shaderScan?.note || "Безопасно очищает пересобираемые кэши шейдеров NVIDIA, AMD, Intel, DirectX и Steam для устранения статтеров после патчей и обновлений драйверов.")}
               </div>
@@ -989,7 +989,7 @@ export function createWindowsTweaksView(store) {
             <div>
               <h2 class="card-title">Счётчик FPS и мониторинг комплектующих</h2>
               <div class="card-caption">
-                Прозрачный оверлей без DLL-инъекций и Ring-0 драйверов: реальные кадры через Windows Kernel ETW + сенсоры GPU/CPU/RAM/Диск (нагрузка &lt;0.1% CPU, безопасно для античитов).
+                Прозрачный оверлей поверх игр: FPS, 1% / 0.1% Low, frametime и сенсоры GPU / CPU / RAM / Диск (нагрузка &lt;0.1% CPU, безопасно для античитов).
               </div>
             </div>
             <div class="btn-row" style="flex-wrap:wrap">
@@ -1957,7 +1957,7 @@ export function createWindowsTweaksView(store) {
         <section class="card">
           <div class="card-header">
             <div>
-              <h2 class="card-title">Готовность ПК к игре (Pre-Flight Check)</h2>
+              <h2 class="card-title">Готовность ПК к игре</h2>
               <div class="card-caption">Быстрая проверка герцовки монитора, свободной RAM, системного SSD и ключевых игровых настроек</div>
             </div>
             <div class="btn-row" style="align-items:center">

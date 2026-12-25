@@ -15,7 +15,7 @@ const GAME_TABS = [
   { id: "optimization", label: "Оптимизация игры" },
   { id: "upgrade", label: "Апгрейд ПК" },
   { id: "builder", label: "Сборщик конфига" },
-  { id: "pros", label: "Профили киберов" },
+  { id: "pros", label: "Про-игроки" },
 ];
 
 function formatCapturedKey(event, gameId) {

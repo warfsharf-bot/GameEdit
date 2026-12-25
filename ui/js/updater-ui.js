@@ -225,14 +225,14 @@ export function updateSidebarUpdateButton(store) {
         actionLabel.textContent = "Перезапуск...";
       }
     }
-    btn.title = u.message || "Идёт обновление GameEdit без сетапа";
+    btn.title = u.message || "Идёт обновление GameEdit";
     return;
   }
 
   if (u.update_available) {
     btn.classList.add("has-update");
     if (actionLabel) actionLabel.textContent = `Обновить v${latestVer}`;
-    btn.title = `Доступна новая версия GameEdit v${latestVer} — нажмите для обновления без сетапа`;
+    btn.title = `Доступна новая версия GameEdit v${latestVer} — нажмите, чтобы обновить`;
     return;
   }
 
@@ -244,7 +244,7 @@ export function updateSidebarUpdateButton(store) {
   }
 
   if (actionLabel) actionLabel.textContent = "Обновить";
-  btn.title = `GameEdit v${curVer} — проверить и установить обновления без сетапа`;
+  btn.title = `GameEdit v${curVer} — проверить обновления`;
 }
 
 function stopPolling() {
@@ -312,7 +312,7 @@ export async function triggerInstallUpdate(store) {
     syncUpdateState(store, st);
     if (ACTIVE_STATES.has(st.status)) {
       startUpdatePolling(store);
-      showToast(`Обновление до v${st.latest_version} запущено — сетап не потребуется`);
+      showToast(`Обновление до v${st.latest_version} запущено`);
     } else if (st.status === "up_to_date") {
       showToast(st.message || "У вас уже установлена последняя версия");
     }
@@ -374,7 +374,7 @@ export function renderUpdateStatusHtml(u) {
 
   const devNote =
     u.can_self_update === false
-      ? `<div class="update-alert is-info">Запущен режим разработки (<code>python main.py</code>). Мгновенная замена файлов без сетапа активна в собранной версии <code>GameEdit.exe</code>.</div>`
+      ? `<div class="update-alert is-info">Автообновление доступно только в установленной версии <code>GameEdit.exe</code>.</div>`
       : "";
 
   const lowIntNote = u.is_low_integrity
@@ -397,7 +397,7 @@ export function renderUpdateStatusHtml(u) {
         ${escapeHtml(
           u.message ||
             (u.update_available
-              ? `Доступно обновление до v${latestVer}. Программа обновится и перезапустится сама — профили, прицелы и лицензия сохранятся.`
+              ? `Доступно обновление до v${latestVer}. Программа обновится и перезапустится сама — профили, прицелы и настройки сохранятся.`
               : "Нажмите «Проверить обновления», чтобы найти новую версию GameEdit.")
         )}
       </div>
@@ -437,7 +437,7 @@ export function openAppUpdateModal(store, { autoCheck = true } = {}) {
     `;
   };
 
-  openModal("Обновление GameEdit (без сетапа)", buildBody(store.update || {}), (bodyEl, close) => {
+  openModal("Обновление GameEdit", buildBody(store.update || {}), (bodyEl, close) => {
     const bindButtons = () => {
       bodyEl.querySelector("#modal-update-check")?.addEventListener("click", () => {
         triggerUpdateCheck(store, { silent: false });

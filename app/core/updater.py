@@ -916,7 +916,7 @@ class AppUpdaterService:
                 verified_signature=bool(release.get("verified_signature")),
                 has_checksum=bool(release.get("sha256")),
                 checked_at=checked_at,
-                message=f"Доступно обновление GameEdit v{latest_ver} — установка в 1 клик без сетапа.",
+                message=f"Доступно обновление GameEdit v{latest_ver}.",
                 error="",
             )
 
@@ -981,8 +981,7 @@ class AppUpdaterService:
 
         if not self._is_frozen:
             raise UpdateError(
-                "Авто-обновление без установщика работает в собранной версии GameEdit.exe "
-                "(сейчас запущен режим разработки python main.py)."
+                "Автообновление работает только в установленной версии GameEdit.exe."
             )
 
         if sys.platform == "win32" and is_low_integrity_process() and not _is_dir_writable(self._install_dir):

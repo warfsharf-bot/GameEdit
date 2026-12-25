@@ -42,7 +42,7 @@ const BANNER_PREVIEWS = [
     banner: "assets/banners/games.svg",
     eyebrow: "Games Hub · 15 игр",
     title: "Игровой хаб GameEdit",
-    description: "Проверенные про-бинды, авто-оптимизация конфига и настройки киберов.",
+    description: "Проверенные про-бинды, авто-оптимизация конфига и настройки про-игроков.",
     chips: ["15 игр", "Про-бинды"],
   },
   {
@@ -676,7 +676,7 @@ export function createSettingsView(store) {
             eyebrow: "Настройки · Персонализация",
             title: "Настройки GameEdit",
             description:
-              "Все данные хранятся локально на вашем ПК без облачных аккаунтов и телеметрии. Экспортируйте профиль в один файл .gameedit, настраивайте язык, обновления и тему оформления.",
+              "Экспортируйте профиль в файл .gameedit, настраивайте язык, обновления и тему оформления.",
             chips: [
               `Профилей: ${presetsCount} · Прицелов: ${crosshairsCount}`,
               `${currentLangMeta.badge} · ${currentLangMeta.nativeName}`,
@@ -732,7 +732,7 @@ export function createSettingsView(store) {
             </div>
             <div class="pro-status-card">
               <div style="display:flex;flex-direction:column;gap:4px">
-                <strong style="font-size:14px">Локальное хранилище без облачных аккаунтов</strong>
+                <strong style="font-size:14px">Локальное хранилище</strong>
                 <div class="card-caption">
                   Хранится в %APPDATA%\\GameEdit\\state.json · Профилей сенсы: ${presetsCount} · Прицелов: ${crosshairsCount}
                 </div>
@@ -746,7 +746,7 @@ export function createSettingsView(store) {
               <div>
                 <h2 class="card-title">Поддержка проекта</h2>
                 <div class="card-caption">
-                  GameEdit работает без Ring-0 драйверов, без слежки и без скрытых сетевых запросов.
+                  Поддержите развитие проекта или сообщите о проблеме на GitHub.
                 </div>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -776,7 +776,7 @@ export function createSettingsView(store) {
               <div>
                 <h2 class="card-title">Обновление приложения</h2>
                 <div class="card-caption">
-                  Обновляет GameEdit напрямую без запуска установщика (Setup) — профили, прицелы и настройки сохраняются
+                  Автоматически скачивает и устанавливает новую версию — профили, прицелы и настройки сохраняются.
                 </div>
               </div>
               <div class="update-settings-actions" id="settings-update-actions"></div>
