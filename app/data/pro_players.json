@@ -59,5 +59,9 @@
   {"player": "ClownPierce", "team": "Minecraft PvP", "game_id": "minecraft", "role": "Sword / Crystal PvP", "dpi": 800, "sensitivity": 0.45, "mouse": "Logitech G Pro X Superlight", "resolution": "1920×1080 (16:9)"},
   {"player": "Marlowww", "team": "Minecraft Tier 1", "game_id": "minecraft", "role": "Overall PvP", "dpi": 800, "sensitivity": 0.42, "mouse": "Razer Viper V3 Pro", "resolution": "1920×1080 (16:9)"},
   {"player": "Feinberg", "team": "MCSR Pro", "game_id": "minecraft", "role": "Speedrunner", "dpi": 800, "sensitivity": 0.36, "mouse": "Logitech G Pro X Superlight 2", "resolution": "1920×1080 (16:9)"},
-  {"player": "Couriway", "team": "MCSR Pro", "game_id": "minecraft", "role": "Speedrunner", "dpi": 800, "sensitivity": 0.4, "mouse": "Logitech G Pro X Superlight", "resolution": "1920×1080 (16:9)"}
+  {"player": "Couriway", "team": "MCSR Pro", "game_id": "minecraft", "role": "Speedrunner", "dpi": 800, "sensitivity": 0.4, "mouse": "Logitech G Pro X Superlight", "resolution": "1920×1080 (16:9)"},
+  {"player": "Otzdarva", "team": "DbD Comp / Creator", "game_id": "dbd", "role": "Killer Main", "dpi": 800, "sensitivity": 35.0, "mouse": "Logitech G Pro X Superlight", "resolution": "1920×1080 (16:9)"},
+  {"player": "Ayrun", "team": "DbD Comp / Loop", "game_id": "dbd", "role": "Survivor Looper", "dpi": 800, "sensitivity": 50.0, "mouse": "Logitech G Pro X Superlight 2", "resolution": "1920×1080 (16:9)"},
+  {"player": "LilithOmen", "team": "DbD Comp / Blight", "game_id": "dbd", "role": "Blight Specialist", "dpi": 1600, "sensitivity": 45.0, "mouse": "Razer Viper V3 Pro", "resolution": "1920×1080 (16:9)"},
+  {"player": "Hens", "team": "Team Eternal", "game_id": "dbd", "role": "Comp Killer / Flex", "dpi": 800, "sensitivity": 40.0, "mouse": "Logitech G Pro X Superlight 2", "resolution": "1920×1080 (16:9)"}
 ]

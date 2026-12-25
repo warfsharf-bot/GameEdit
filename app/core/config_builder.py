@@ -1213,6 +1213,57 @@ CONFIG_BUILDER_SCHEMAS: dict[str, dict[str, Any]] = {
             {"id": "mc_drop", "title": "Выбросить предмет", "tag": "Инвентарь", "default_key": "Q", "default_enabled": False, "mc_key_id": "key_key.drop", "description": "Можно перенести на P, чтобы не ронять меч в PvP."},
         ],
     },
+    "dbd": {
+        "game_id": "dbd",
+        "title": "Dead by Daylight",
+        "native_binds": False,
+        "has_sensitivity": True,
+        "binds_note": "Графика UE5, лимит 120 FPS и чувствительность Killer/Survivor записываются напрямую в GameUserSettings.ini. Бинды сохраняются памяткой в конце файла.",
+        "launch_options": "-dx12 -USEALLAVAILABLECORES",
+        "files_meta": [
+            {"id": "ini", "filename": "GameUserSettings.ini", "label": "GameUserSettings.ini (Графика UE5 + Сенса)", "format": "ini"},
+        ],
+        "presets": {
+            "low": {"resolution": "1920x1080", "window_mode": "0", "res_quality": 80, "fps_limit": 120, "vsync": False, "sensitivity": 50, "view_distance": "0", "aa": "0", "shadows": "0", "post_process": "0", "textures": "0", "effects": "0", "foliage": "0"},
+            "medium": {"resolution": "1920x1080", "window_mode": "0", "res_quality": 100, "fps_limit": 120, "vsync": False, "sensitivity": 50, "view_distance": "1", "aa": "1", "shadows": "0", "post_process": "0", "textures": "1", "effects": "0", "foliage": "0"},
+            "high": {"resolution": "1920x1080", "window_mode": "0", "res_quality": 100, "fps_limit": 120, "vsync": False, "sensitivity": 50, "view_distance": "2", "aa": "2", "shadows": "2", "post_process": "1", "textures": "2", "effects": "2", "foliage": "1"},
+            "esports": {"resolution": "1920x1080", "window_mode": "0", "res_quality": 100, "fps_limit": 120, "vsync": False, "sensitivity": 50, "view_distance": "1", "aa": "0", "shadows": "0", "post_process": "0", "textures": "1", "effects": "0", "foliage": "0"},
+        },
+        "sections": [
+            {
+                "id": "display",
+                "title": "Экран и мышь",
+                "fields": [
+                    {"id": "resolution", "label": "Разрешение экрана", "type": "select", "default": "1920x1080", "options": RESOLUTION_OPTIONS},
+                    {"id": "window_mode", "label": "Режим окна", "type": "select", "default": "0", "options": [{"value": "0", "label": "Полноэкранный"}, {"value": "1", "label": "Без рамки"}]},
+                    {"id": "res_quality", "label": "Масштаб рендера (%)", "type": "range", "min": 65, "max": 100, "step": 5, "default": 100},
+                    {"id": "fps_limit", "label": "Лимит FPS (до 120)", "type": "number", "min": 60, "max": 120, "step": 10, "default": 120},
+                    {"id": "sensitivity", "label": "Чувствительность мыши (0–100%)", "type": "number", "min": 0, "max": 100, "step": 1, "default": 50},
+                    {"id": "vsync", "label": "V-Sync", "type": "toggle", "default": False},
+                ],
+            },
+            {
+                "id": "graphics",
+                "title": "Графика Unreal Engine 5",
+                "fields": [
+                    {"id": "shadows", "label": "Тени (Low = светлее карты)", "type": "select", "default": "0", "options": UE_QUALITY_4},
+                    {"id": "post_process", "label": "Постобработка (туман / темнота)", "type": "select", "default": "0", "options": UE_QUALITY_4},
+                    {"id": "textures", "label": "Текстуры", "type": "select", "default": "1", "options": UE_QUALITY_4},
+                    {"id": "view_distance", "label": "Дальность прорисовки", "type": "select", "default": "1", "options": UE_QUALITY_4},
+                    {"id": "effects", "label": "Эффекты", "type": "select", "default": "0", "options": UE_QUALITY_4},
+                    {"id": "aa", "label": "Сглаживание", "type": "select", "default": "0", "options": UE_QUALITY_4},
+                    {"id": "foliage", "label": "Растительность", "type": "select", "default": "0", "options": UE_QUALITY_4},
+                ],
+            },
+        ],
+        "binds": [
+            {"id": "dbd_skillcheck", "title": "Skill Check на боковую кнопку", "tag": "Выживший", "default_key": "Mouse4", "default_enabled": True, "description": "Точный Great Skill Check без отрыва от движения."},
+            {"id": "dbd_action", "title": "Действия (паллеты / окна)", "tag": "Обязательно", "default_key": "Space", "default_enabled": True, "description": "Отделено от лечения и починки."},
+            {"id": "dbd_interact", "title": "Взаимодействие (генератор / лечение)", "tag": "Обязательно", "default_key": "Mouse1", "default_enabled": True, "description": "Убирает случайное лечение возле паллеты."},
+            {"id": "dbd_perk", "title": "Активация перка (Dead Hard)", "tag": "Выживший", "default_key": "E", "default_enabled": True, "description": "Мгновенный прожим в погоне."},
+            {"id": "dbd_turn", "title": "Поворот камеры Q / E (Убийца)", "tag": "Убийца", "default_key": "Q / E", "default_enabled": True, "description": "Максимальный разворот на Билли, Они и Блайте."},
+        ],
+    },
 }
 
 
@@ -1376,6 +1427,7 @@ def _build_ue_ini_game(
         "pubg": "/Script/TslGame.TslGameUserSettings",
         "marvel_rivals": "/Script/Marvel.MarvelGameUserSettings",
         "the_finals": "/Script/Discovery.DiscoveryGameUserSettings",
+        "dbd": "/Script/DeadByDaylight.DBDGameUserSettings",
     }
     extra_sec = section_map[game_id]
     extra_kv: dict[str, str] = {
@@ -1402,6 +1454,13 @@ def _build_ue_ini_game(
         last_conv = 0.02 * (10.0 ** ((sens_v - 50.0) / 50.0))
         extra_kv["NormalMouseSensitivity"] = f"{sens_v:.2f}"
         extra_kv["LastConvertedMouseSensitivity"] = f"{last_conv:.6f}"
+    elif game_id == "dbd":
+        sens_int = max(0, min(100, int(round(float(vals.get("sensitivity", 50))))))
+        fps_int = max(60, min(120, int(round(float(vals.get("fps_limit", 120))))))
+        extra_kv["FPSLimit"] = str(fps_int)
+        extra_kv["AutoQuality"] = "False"
+        extra_kv["KillerMouseSensitivity"] = str(sens_int)
+        extra_kv["SurvivorMouseSensitivity"] = str(sens_int)
 
     ini_updates = {"ScalabilityGroups": sg, extra_sec: extra_kv}
     comments = _format_comment_binds(enabled_binds, custom_binds, prefix=";")
@@ -1539,7 +1598,7 @@ def build_game_config(game_id: str, payload: dict[str, Any] | None = None) -> di
         ]
         patch_ops = {"autoexec": ae_text, "video": vdf_kv}
 
-    elif gid in ("valorant", "fortnite", "pubg", "marvel_rivals", "the_finals"):
+    elif gid in ("valorant", "fortnite", "pubg", "marvel_rivals", "the_finals", "dbd"):
         built = _build_ue_ini_game(gid, schema, vals, enabled_binds, custom_binds)
         files = built["files"]
         patch_ops = built["patch_ops"]

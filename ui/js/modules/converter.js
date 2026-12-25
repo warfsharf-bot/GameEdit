@@ -1,8 +1,6 @@
 /** Sensitivity Converter module view. */
 
-import { bindAdBanners, renderAdBannerHtml } from "../ads.js";
 import { api } from "../bridge.js";
-import { handleProError, openProUpgradeModal } from "../pro-ui.js";
 import { openImportSetupCardModal, openShareSetupCardModal } from "../setup-card-ui.js";
 import {
   copyToClipboard,
@@ -98,7 +96,7 @@ export function createConverterView(store) {
       <div class="stack-lg">
         ${renderSectionHero({
           banner: "assets/banners/converter.svg",
-          eyebrow: "Aim Calibration · 20 игр",
+          eyebrow: "Aim Calibration · 21 игра",
           title: "Конвертер сенсы и ADS",
           description:
             "Переносите мышечную память между шутерами с сохранением cm/360° и подбирайте точный множитель для оптики и прицелов.",
@@ -601,16 +599,8 @@ export function createConverterView(store) {
             <div id="psa-history-wrap" style="margin-top:18px"></div>
           </section>
         </div>
-
-        ${renderAdBannerHtml(store, "main_leaderboard")}
       </div>
     `;
-
-    bindAdBanners(root, store, () =>
-      openProUpgradeModal(store, {
-        onActivated: () => store._router?.navigate("converter"),
-      })
-    );
 
     // Element references
     const sensInput = root.querySelector("#input-sens");
@@ -625,14 +615,72 @@ export function createConverterView(store) {
     const toggleMatrixBtn = root.querySelector("#btn-toggle-matrix");
     const historyContainer = root.querySelector("#history-container");
 
+    let sourceSwitchSeq = 0;
+
     const sourcePicker = mountGamePicker(root.querySelector("#source-game-picker"), {
       games: store.games,
       selectedId: state.sourceGameId,
-      onChange(nextId) {
+      async onChange(nextId) {
+        const prevId = state.sourceGameId;
+        if (!nextId || nextId === prevId) return;
+
+        const prevGame = gamesById[prevId];
+        const nextGame = gamesById[nextId];
+        const prevSensVal = parseFloat(String(sensInput.value || "").replace(",", "."));
+        const dpiVal = parseInt(srcDpiInput.value, 10) || state.sourceDpi || 800;
+        const prevFovVal = prevGame?.fov_dependent
+          ? (parseFloat(srcFovInput.value) || state.sourceFov || prevGame.default_fov)
+          : null;
+
         state.sourceGameId = nextId;
         state.sourceFov = null;
         syncGameMetadata();
-        runConversion();
+
+        const prevAllowZero = Boolean(prevGame && (prevGame.min_sens === 0 || prevGame.formula === "pubg_exp"));
+        const prevValid = Number.isFinite(prevSensVal) && (prevAllowZero ? prevSensVal >= 0 : prevSensVal > 0);
+        const switchSeq = ++sourceSwitchSeq;
+
+        if (prevGame && nextGame && prevValid) {
+          try {
+            const converted = await api.convert({
+              source_game_id: prevId,
+              target_game_id: nextId,
+              sensitivity: prevSensVal,
+              source_dpi: dpiVal,
+              target_dpi: dpiVal,
+              source_fov: prevFovVal,
+              target_fov: nextGame.fov_dependent ? nextGame.default_fov : null,
+              record_history: false,
+              persist_preferences: false,
+            });
+            if (disposed || switchSeq !== sourceSwitchSeq) return;
+            const formatted = String(converted?.target_sensitivity_formatted ?? "");
+            const parsed = parseFloat(formatted.replace(",", "."));
+            const nextAllowZero = nextGame.min_sens === 0 || nextGame.formula === "pubg_exp";
+            if (Number.isFinite(parsed) && (nextAllowZero ? parsed >= 0 : parsed > 0)) {
+              state.sensitivity = parsed;
+              sensInput.value = formatted;
+              showToast(`Сенса пересчитана: ${prevGame.short_name} ${prevSensVal} → ${nextGame.short_name} ${formatted}`);
+            } else {
+              const fallback = nextGame.default_sens ?? nextGame.min_sens ?? 1.25;
+              state.sensitivity = fallback;
+              sensInput.value = String(fallback);
+            }
+          } catch {
+            if (disposed || switchSeq !== sourceSwitchSeq) return;
+            const fallback = nextGame.default_sens ?? nextGame.min_sens ?? 1.25;
+            state.sensitivity = fallback;
+            sensInput.value = String(fallback);
+          }
+        } else if (nextGame) {
+          const fallback = nextGame.default_sens ?? nextGame.min_sens ?? 1.25;
+          state.sensitivity = fallback;
+          sensInput.value = String(fallback);
+        }
+
+        if (!disposed && switchSeq === sourceSwitchSeq) {
+          runConversion();
+        }
       },
     });
 
@@ -932,6 +980,7 @@ export function createConverterView(store) {
           gameId: result.source_game_id,
           sensitivity: result.source_sensitivity,
           dpi: result.source_dpi,
+          fov: payload.source_fov,
           cmPer360: result.cm_per_360,
         };
         if (!adsState.manualHipfire && Number.isFinite(result.cm_per_360)) {
@@ -1050,7 +1099,7 @@ export function createConverterView(store) {
               showToast(`Пресет «${name || gameName}» сохранён в Профилях`);
             } catch (err) {
               close();
-              handleProError(err, store);
+              showToast(err.message);
             }
           });
         }
@@ -1661,7 +1710,7 @@ export function createConverterView(store) {
         store.presets = await api.listPresets();
         showToast("Идеальная сенса сохранена в Профили!");
       } catch (err) {
-        handleProError(err, store, () => {});
+        showToast(err.message);
       }
     });
     root.querySelector("#btn-psa-share-card").addEventListener("click", () => {

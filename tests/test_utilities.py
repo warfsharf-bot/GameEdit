@@ -144,7 +144,7 @@ def test_games_hub_banners_binds_optimization_and_isolated_pros(tmp_path: Path) 
     assert "pro_settings" not in mod_ids  # Pro players now live inside each game hub
 
     hubs = boot["data"]["game_hubs"]
-    assert len(hubs) == 14
+    assert len(hubs) == 15
     for hub in hubs:
         banner_path = CONFIG.ui_dir / hub["banner"]
         assert banner_path.exists(), f"Missing banner file: {banner_path}"

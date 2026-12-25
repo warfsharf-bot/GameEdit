@@ -19,14 +19,29 @@ def get_base_dir() -> Path:
 
 
 def _is_low_integrity_windows() -> bool:
-    """Return True if running on Windows with Low Mandatory Integrity Level (S-1-16-4096)."""
+    """Return True if the Windows process cannot write to Medium-MIC %APPDATA% (Low Integrity).
+
+    Used strictly to pick the writable AppData\\LocalLow\\GameEdit directory for WebView2
+    and local state storage — does NOT enable any Low Integrity UI warnings or feature blocks.
+    """
     if sys.platform != "win32":
         return False
     try:
-        from app.core.tweaks_engine import is_low_integrity_process
+        from app.core.tweaks_engine import get_process_integrity_level
 
-        return bool(is_low_integrity_process())
+        return get_process_integrity_level() in ("low", "untrusted")
     except Exception:
+        return False
+
+
+def _is_dir_writable(path: Path) -> bool:
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        probe = path / f".write_probe_{os.getpid()}"
+        probe.write_bytes(b"ok")
+        probe.unlink(missing_ok=True)
+        return True
+    except OSError:
         return False
 
 
@@ -38,20 +53,11 @@ def get_roaming_data_dir() -> Path:
     return get_base_dir() / "data"
 
 
-_LOW_INTEGRITY_SEED_FILES: tuple[str, ...] = (
-    "state.json",
-    "license.dat",
-    "google_tokens.json",
-    "admin_emails.json",
-    "owner_key.dat",
-    "monetization_override.json",
-    "admin_issued_keys.json",
-    "gist_publish.dat",
-)
+_LOW_INTEGRITY_SEED_FILES: tuple[str, ...] = ("state.json",)
 
 
 def _seed_low_integrity_dir(low_dir: Path, roaming_dir: Path) -> None:
-    """Copy missing user state/auth/license/admin files from Roaming to LocalLow."""
+    """Copy missing user state files from Roaming to LocalLow."""
     if low_dir == roaming_dir or not roaming_dir.is_dir():
         return
     for name in _LOW_INTEGRITY_SEED_FILES:
@@ -72,7 +78,7 @@ def get_user_data_dir() -> Path:
     OS-designated %USERPROFILE%/AppData/LocalLow/GameEdit so writes never stall or fail.
     """
     roaming = get_roaming_data_dir()
-    if _is_low_integrity_windows():
+    if _is_low_integrity_windows() or (sys.platform == "win32" and not _is_dir_writable(roaming)):
         profile = os.environ.get("USERPROFILE")
         if profile:
             low_dir = Path(profile) / "AppData" / "LocalLow" / __app_name__

@@ -21,7 +21,7 @@ class ProfilesModule:
         icon="bookmark",
         status="active",
         badge="",
-        order=5,
+        order=90,
         capabilities=(
             "Создание и хранение профилей (игра, сенса, DPI, FOV, мышь, коврик)",
             "Загрузка любого профиля в конвертер в один клик",

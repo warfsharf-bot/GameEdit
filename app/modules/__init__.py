@@ -1,9 +1,9 @@
 """Modular feature registry for GameEdit."""
 
-from app.modules.admin import AdminModule
 from app.modules.base import ModuleDescriptor
 from app.modules.converter import ConverterModule
 from app.modules.crosshair import CrosshairModule
+from app.modules.game_watcher import GameWatcherModule
 from app.modules.games_hub import GamesHubModule
 from app.modules.mouse_lab import MouseLabModule
 from app.modules.pro_settings import ProSettingsModule
@@ -18,6 +18,8 @@ __all__ = [
     "GamesHubModule",
     "CrosshairModule",
     "WindowsTweaksModule",
+    "MouseLabModule",
+    "GameWatcherModule",
     "ProfilesModule",
     "SettingsModule",
     "UtilitiesModule",

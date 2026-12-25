@@ -1,4 +1,4 @@
-"""Main long-polling entry point for the GameEdit PRO Telegram Sales Bot.
+"""Main long-polling entry point for the GameEdit Telegram Bot (Support Author, Support Tickets & Ads).
 
 Usage:
   python telegram_bot/bot.py
@@ -79,9 +79,9 @@ def run_forever(env_file: Path | None = None) -> int:
         if cfg.has_yookassa:
             methods.append("ЮKassa")
         logger.info(
-            "Бот @%s запущен! Оплата: %s | Тарифы: %s | Админы: %s | БД: %s",
+            "Бот @%s запущен! Способы поддержки: %s | Варианты: %s | Админы: %s | БД: %s",
             bot_username,
-            "+".join(methods),
+            "+".join(methods) or "DonationAlerts",
             ", ".join(f"{p.short_alias}={p.price_rub}₽/{p.price_stars}⭐" for p in cfg.plans),
             sorted(cfg.admin_ids) or "не заданы",
             cfg.db_path,
@@ -89,10 +89,11 @@ def run_forever(env_file: Path | None = None) -> int:
         try:
             api.set_my_commands(
                 [
-                    {"command": "start", "description": "Купить GameEdit PRO"},
-                    {"command": "mykeys", "description": "Мои лицензионные ключи"},
-                    {"command": "claim", "description": "Забрать ключ по email (Lava.top)"},
-                    {"command": "help", "description": "Как активировать ключ"},
+                    {"command": "start", "description": "Главное меню и поддержка автора"},
+                    {"command": "donate", "description": "Поддержать автора GameEdit"},
+                    {"command": "download", "description": "Скачать GameEdit для Windows"},
+                    {"command": "support", "description": "Написать в поддержку"},
+                    {"command": "help", "description": "О программе и помощь"},
                 ]
             )
         except TelegramAPIError as exc:

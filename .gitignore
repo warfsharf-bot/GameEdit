@@ -6,9 +6,11 @@ dist/
 *.spec
 !GameEdit.spec
 .tmp/
+.i18n_work/
 .gemini/
 .pytest_cache/
 pytest-of-*/
+pip-*/
 tmp*/
 EBWebView/
 *.key

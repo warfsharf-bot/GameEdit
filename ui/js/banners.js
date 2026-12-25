@@ -14,6 +14,38 @@ export function renderBannerSvg(bannerOrPath, extraClass = "section-hero-bg") {
   const uid = `b${++_uidSeq}`;
 
   switch (key) {
+    case "game_watcher":
+      return `
+        <svg class="${extraClass}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="${uid}_bg" x1="0" y1="0" x2="1200" y2="260" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" style="stop-color:var(--banner-bg-1)"/>
+              <stop offset="55%" style="stop-color:var(--banner-bg-2)"/>
+              <stop offset="100%" style="stop-color:var(--banner-bg-3)"/>
+            </linearGradient>
+            <radialGradient id="${uid}_glow" cx="930" cy="130" r="340" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" style="stop-color:var(--accent);stop-opacity:0.36"/>
+              <stop offset="55%" style="stop-color:var(--accent-secondary);stop-opacity:0.16"/>
+              <stop offset="100%" style="stop-color:var(--banner-bg-1);stop-opacity:0"/>
+            </radialGradient>
+          </defs>
+          <rect width="1200" height="260" fill="url(#${uid}_bg)"/>
+          <rect width="1200" height="260" fill="url(#${uid}_glow)"/>
+          <g transform="translate(930 130)">
+            <circle r="112" style="stroke:var(--accent-secondary)" stroke-opacity="0.32" stroke-width="1.8" stroke-dasharray="10 8"/>
+            <circle r="76" style="stroke:var(--accent)" stroke-opacity="0.52" stroke-width="2"/>
+            <circle r="40" style="stroke:var(--accent)" stroke-opacity="0.8" stroke-width="2"/>
+            <line x1="-120" y1="0" x2="120" y2="0" style="stroke:var(--accent)" stroke-opacity="0.22" stroke-width="1.5"/>
+            <line x1="0" y1="-120" x2="0" y2="120" style="stroke:var(--accent)" stroke-opacity="0.22" stroke-width="1.5"/>
+            <path d="M0 0 L78 -78 A110 110 0 0 1 110 0 Z" style="fill:var(--accent)" fill-opacity="0.16"/>
+            <line x1="0" y1="0" x2="78" y2="-78" style="stroke:var(--accent)" stroke-width="2.5" stroke-linecap="round"/>
+            <circle cx="52" cy="-34" r="5" style="fill:var(--accent)"/>
+            <circle cx="-38" cy="46" r="4" style="fill:var(--accent-secondary)"/>
+            <circle r="4" style="fill:var(--banner-dot-core)"/>
+          </g>
+        </svg>
+      `;
+
     case "mouse_lab":
       return `
         <svg class="${extraClass}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true">

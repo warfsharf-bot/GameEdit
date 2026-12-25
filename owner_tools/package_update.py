@@ -28,6 +28,7 @@ _FORBIDDEN_DIST_NAMES = frozenset(
         "owner_private.key",
         "admin_emails.json",
         "google_oauth.json",
+        "oauth.dat",
         ".env",
     }
 )

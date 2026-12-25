@@ -11,9 +11,9 @@ import functools
 from ctypes import wintypes
 import os
 import shutil
+import stat
 import subprocess
 import sys
-import tempfile
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -28,7 +28,7 @@ except ImportError:  # pragma: no cover - non-Windows fallback
 
 RootHive = Literal["HKCU", "HKLM"]
 RegValueType = Literal["REG_DWORD", "REG_SZ"]
-TweakCategory = Literal["mouse", "gaming", "system"]
+TweakCategory = Literal["mouse", "gaming", "network_audio", "system"]
 
 
 @dataclass(frozen=True)
@@ -53,7 +53,8 @@ class TweakDefinition:
     requires_reboot: bool = False
     requires_explorer_restart: bool = False
     recommended: bool = True
-    kind: Literal["registry", "power_plan"] = "registry"
+    impact: str = ""
+    kind: Literal["registry", "power_plan", "directx_flag"] = "registry"
     ops: tuple[RegistryOp, ...] = field(default_factory=tuple)
     post_apply_hook: str | None = None
 
@@ -68,6 +69,7 @@ class TweakDefinition:
             "requires_reboot": self.requires_reboot,
             "requires_explorer_restart": self.requires_explorer_restart,
             "recommended": self.recommended,
+            "impact": self.impact,
             "enabled": enabled,
             "locked": self.requires_admin and not is_admin,
         }
@@ -193,6 +195,7 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
         category_label="Мышь и ввод",
         requires_admin=False,
         recommended=True,
+        impact="−Input Lag",
         post_apply_hook="apply_mouse_accel",
         ops=(
             RegistryOp("HKCU", r"Control Panel\Mouse", "MouseSpeed", "REG_SZ", "0", "1"),
@@ -208,6 +211,7 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
         category_label="Мышь и ввод",
         requires_admin=False,
         recommended=True,
+        impact="−Input Lag",
         post_apply_hook="apply_mouse_speed",
         ops=(
             RegistryOp("HKCU", r"Control Panel\Mouse", "MouseSensitivity", "REG_SZ", "10", "10"),
@@ -221,8 +225,38 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
         category_label="Мышь и ввод",
         requires_admin=False,
         recommended=True,
+        impact="Комфорт",
         ops=(
             RegistryOp("HKCU", r"Control Panel\Accessibility\StickyKeys", "Flags", "REG_SZ", "506", "510"),
+        ),
+    ),
+    TweakDefinition(
+        id="disable_filter_keys",
+        title="Отключить фильтрацию и озвучивание клавиш",
+        description="Убирает срабатывание FilterKeys (удержание правого Shift 8 сек) и звуковой сигнал ToggleKeys в игре.",
+        category="mouse",
+        category_label="Мышь и ввод",
+        requires_admin=False,
+        recommended=True,
+        impact="Комфорт",
+        ops=(
+            RegistryOp("HKCU", r"Control Panel\Accessibility\Keyboard Response", "Flags", "REG_SZ", "122", "126"),
+            RegistryOp("HKCU", r"Control Panel\Accessibility\ToggleKeys", "Flags", "REG_SZ", "58", "62"),
+        ),
+    ),
+    TweakDefinition(
+        id="keyboard_fast_response",
+        title="Быстрый отклик клавиатуры (Delay 0 / Speed 31)",
+        description="Устанавливает минимальную задержку перед повтором и максимальную скорость отклика клавиш (применяется сразу).",
+        category="mouse",
+        category_label="Мышь и ввод",
+        requires_admin=False,
+        recommended=True,
+        impact="−Input Lag",
+        post_apply_hook="apply_keyboard_speed",
+        ops=(
+            RegistryOp("HKCU", r"Control Panel\Keyboard", "KeyboardDelay", "REG_SZ", "0", "1"),
+            RegistryOp("HKCU", r"Control Panel\Keyboard", "KeyboardSpeed", "REG_SZ", "31", "31"),
         ),
     ),
     # --- Gaming Performance ---
@@ -234,6 +268,7 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
         category_label="Игровая производительность",
         requires_admin=False,
         recommended=True,
+        impact="+FPS",
         ops=(
             RegistryOp("HKCU", r"Software\Microsoft\GameBar", "AutoGameModeEnabled", "REG_DWORD", 1, 0),
             RegistryOp("HKCU", r"Software\Microsoft\GameBar", "AllowAutoGameMode", "REG_DWORD", 1, 0),
@@ -247,6 +282,7 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
         category_label="Игровая производительность",
         requires_admin=False,
         recommended=True,
+        impact="−Input Lag",
         ops=(
             RegistryOp("HKCU", r"System\GameConfigStore", "GameDVR_Enabled", "REG_DWORD", 0, 1),
             RegistryOp(
@@ -267,6 +303,7 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
         category_label="Игровая производительность",
         requires_admin=False,
         recommended=True,
+        impact="+FPS",
         kind="power_plan",
     ),
     TweakDefinition(
@@ -278,6 +315,7 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
         requires_admin=True,
         requires_reboot=True,
         recommended=True,
+        impact="−Input Lag",
         ops=(
             RegistryOp(
                 "HKLM",
@@ -290,6 +328,93 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
         ),
     ),
     TweakDefinition(
+        id="windowed_game_opt",
+        title="Оптимизация для игр в окне (Win 11 Flip Model)",
+        description="Включает SwapEffectUpgradeEnable для минимального Input Lag в режиме «Окно без рамки» и поддержки VRR.",
+        category="gaming",
+        category_label="Игровая производительность",
+        requires_admin=False,
+        recommended=True,
+        impact="−Input Lag",
+        kind="directx_flag",
+        ops=(
+            RegistryOp(
+                "HKCU",
+                r"Software\Microsoft\DirectX\UserGpuPreferences",
+                "DirectXUserGlobalSettings",
+                "REG_SZ",
+                "SwapEffectUpgradeEnable=1",
+                "SwapEffectUpgradeEnable=0",
+            ),
+        ),
+    ),
+    TweakDefinition(
+        id="mmcss_games_priority",
+        title="Игровой приоритет планировщика MMCSS (Games)",
+        description="Настраивает системный профиль Games (GPU Priority = 8, Priority = 6, High) для стабильного фреймтайма.",
+        category="gaming",
+        category_label="Игровая производительность",
+        requires_admin=True,
+        requires_reboot=True,
+        recommended=True,
+        impact="+FPS",
+        ops=(
+            RegistryOp(
+                "HKLM",
+                r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games",
+                "GPU Priority",
+                "REG_DWORD",
+                8,
+                8,
+            ),
+            RegistryOp(
+                "HKLM",
+                r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games",
+                "Priority",
+                "REG_DWORD",
+                6,
+                2,
+            ),
+            RegistryOp(
+                "HKLM",
+                r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games",
+                "Scheduling Category",
+                "REG_SZ",
+                "High",
+                "Medium",
+            ),
+            RegistryOp(
+                "HKLM",
+                r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games",
+                "SFIO Priority",
+                "REG_SZ",
+                "High",
+                "Normal",
+            ),
+        ),
+    ),
+    TweakDefinition(
+        id="disable_power_throttling",
+        title="Отключить Power Throttling CPU",
+        description="Запрещает Windows искусственно снижать частоты процессора ради экономии энергии во время нагрузки.",
+        category="gaming",
+        category_label="Игровая производительность",
+        requires_admin=True,
+        requires_reboot=True,
+        recommended=True,
+        impact="+FPS",
+        ops=(
+            RegistryOp(
+                "HKLM",
+                r"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling",
+                "PowerThrottlingOff",
+                "REG_DWORD",
+                1,
+                0,
+            ),
+        ),
+    ),
+    TweakDefinition(
         id="win32_priority_gaming",
         title="Приоритет активного окна (Win32Priority = 0x26)",
         description="Выделяет короткие кванты процессорного времени с повышенным приоритетом для активной игры.",
@@ -297,6 +422,7 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
         category_label="Игровая производительность",
         requires_admin=True,
         recommended=False,
+        impact="−Input Lag",
         ops=(
             RegistryOp(
                 "HKLM",
@@ -309,14 +435,37 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
         ),
     ),
     TweakDefinition(
-        id="network_throttling_off",
-        title="Снять троттлинг сетевого трафика Windows",
-        description="Отключает фоновое ограничение сетевых пакетов (NetworkThrottlingIndex) для более стабильного пинга.",
+        id="disable_mpo",
+        title="Отключить MPO (Multi-Plane Overlay)",
+        description="Помогает убрать чёрные экраны, мерцание и микрофризы при Alt+Tab на видеокартах NVIDIA/AMD.",
         category="gaming",
         category_label="Игровая производительность",
         requires_admin=True,
         requires_reboot=True,
+        recommended=False,
+        impact="+FPS",
+        ops=(
+            RegistryOp(
+                "HKLM",
+                r"SOFTWARE\Microsoft\Windows\Dwm",
+                "OverlayTestMode",
+                "REG_DWORD",
+                5,
+                None,
+            ),
+        ),
+    ),
+    # --- Network & Audio ---
+    TweakDefinition(
+        id="network_throttling_off",
+        title="Снять троттлинг сетевого трафика Windows",
+        description="Отключает фоновое ограничение сетевых пакетов (NetworkThrottlingIndex) для более стабильного пинга.",
+        category="network_audio",
+        category_label="Сеть и звук",
+        requires_admin=True,
+        requires_reboot=True,
         recommended=True,
+        impact="−Пинг",
         ops=(
             RegistryOp(
                 "HKLM",
@@ -336,6 +485,46 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
             ),
         ),
     ),
+    TweakDefinition(
+        id="disable_delivery_opt",
+        title="Отключить P2P-раздачу обновлений Windows",
+        description="Запрещает Windows раздавать обновления другим ПК в фоне (Delivery Optimization), защищая пинг от скачков.",
+        category="network_audio",
+        category_label="Сеть и звук",
+        requires_admin=True,
+        recommended=True,
+        impact="−Пинг",
+        ops=(
+            RegistryOp(
+                "HKLM",
+                r"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization",
+                "DODownloadMode",
+                "REG_DWORD",
+                0,
+                None,
+            ),
+        ),
+    ),
+    TweakDefinition(
+        id="disable_audio_ducking",
+        title="Отключить приглушение звука при звонках",
+        description="Windows перестанет снижать громкость шагов в игре на 80% при заходе в Discord, TeamSpeak или голосовой чат.",
+        category="network_audio",
+        category_label="Сеть и звук",
+        requires_admin=False,
+        recommended=True,
+        impact="Комфорт",
+        ops=(
+            RegistryOp(
+                "HKCU",
+                r"Software\Microsoft\Multimedia\Audio",
+                "UserDuckingPreference",
+                "REG_DWORD",
+                3,
+                1,
+            ),
+        ),
+    ),
     # --- Basic System & Privacy ---
     TweakDefinition(
         id="disable_telemetry",
@@ -345,6 +534,7 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
         category_label="Базовые системные твики",
         requires_admin=True,
         recommended=True,
+        impact="Приватность",
         ops=(
             RegistryOp(
                 "HKLM",
@@ -373,6 +563,7 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
         requires_admin=True,
         requires_explorer_restart=True,
         recommended=True,
+        impact="Приватность",
         ops=(
             RegistryOp(
                 "HKCU",
@@ -400,6 +591,7 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
         category_label="Базовые системные твики",
         requires_admin=False,
         recommended=False,
+        impact="+FPS",
         ops=(
             RegistryOp(
                 "HKCU",
@@ -419,6 +611,7 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
         category_label="Базовые системные твики",
         requires_admin=False,
         recommended=True,
+        impact="Комфорт",
         ops=(
             RegistryOp(
                 "HKCU",
@@ -426,6 +619,26 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
                 "StartupDelayInMSec",
                 "REG_DWORD",
                 0,
+                None,
+            ),
+        ),
+    ),
+    TweakDefinition(
+        id="disable_auto_reboot",
+        title="Запретить автоперезагрузку Windows Update",
+        description="Не даёт Windows автоматически перезагрузить ПК после обновлений, пока вы находитесь за компьютером.",
+        category="system",
+        category_label="Базовые системные твики",
+        requires_admin=True,
+        recommended=True,
+        impact="Комфорт",
+        ops=(
+            RegistryOp(
+                "HKLM",
+                r"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU",
+                "NoAutoRebootWithLoggedOnUsers",
+                "REG_DWORD",
+                1,
                 None,
             ),
         ),
@@ -439,6 +652,7 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
         requires_admin=False,
         requires_explorer_restart=True,
         recommended=True,
+        impact="Комфорт",
         ops=(
             RegistryOp(
                 "HKCU",
@@ -459,6 +673,7 @@ TWEAKS_CATALOG: tuple[TweakDefinition, ...] = (
         requires_admin=False,
         requires_explorer_restart=True,
         recommended=False,
+        impact="Комфорт",
         ops=(
             RegistryOp(
                 "HKCU",
@@ -548,8 +763,8 @@ def get_process_integrity_level() -> str:
 
 
 def is_low_integrity_process() -> bool:
-    """Return True when Windows forced this process into Low/Untrusted Mandatory Integrity."""
-    return get_process_integrity_level() in ("low", "untrusted")
+    """Low-Integrity restriction mode is disabled; always return False."""
+    return False
 
 
 @functools.lru_cache(maxsize=1)
@@ -688,12 +903,68 @@ class WindowsTweaksEngine:
             elif hook_name == "apply_mouse_speed":
                 # SPI_SETMOUSESPEED = 0x0071, 10 = exact 6/11 notch (pvParam is integer value, not pointer)
                 user32.SystemParametersInfoW(0x0071, 0, ctypes.c_void_p(10), spif)
+            elif hook_name == "apply_keyboard_speed":
+                # SPI_SETKEYBOARDDELAY = 0x0017 (0..3), SPI_SETKEYBOARDSPEED = 0x000B (0..31)
+                user32.SystemParametersInfoW(0x0017, 0 if enabled else 1, None, spif)
+                user32.SystemParametersInfoW(0x000B, 31, None, spif)
         except Exception:
             pass
+
+    @staticmethod
+    def _parse_semicolon_kv(raw: Any) -> list[tuple[str, str]]:
+        pairs: list[tuple[str, str]] = []
+        for chunk in str(raw or "").split(";"):
+            part = chunk.strip()
+            if not part or "=" not in part:
+                continue
+            k, v = part.split("=", 1)
+            k_s, v_s = k.strip(), v.strip()
+            if k_s:
+                pairs.append((k_s, v_s))
+        return pairs
+
+    def _is_directx_flag_enabled(self, tweak: TweakDefinition) -> bool:
+        if not tweak.ops:
+            return False
+        op = tweak.ops[0]
+        exists, current = self._reg.read_value(op.hive, op.subkey, op.name)
+        if not exists or not isinstance(current, str):
+            return False
+        target_k, target_v = str(op.enabled_value).split("=", 1)
+        for k, v in self._parse_semicolon_kv(current):
+            if k.lower() == target_k.strip().lower():
+                return v == target_v.strip()
+        return False
+
+    def _set_directx_flag(self, tweak: TweakDefinition, enabled: bool) -> None:
+        if not tweak.ops:
+            return
+        op = tweak.ops[0]
+        _, current = self._reg.read_value(op.hive, op.subkey, op.name)
+        pairs = self._parse_semicolon_kv(current)
+        desired_pair = str(op.enabled_value if enabled else op.disabled_value)
+        target_k, target_v = desired_pair.split("=", 1)
+        target_k_s, target_v_s = target_k.strip(), target_v.strip()
+
+        updated: list[tuple[str, str]] = []
+        found = False
+        for k, v in pairs:
+            if k.lower() == target_k_s.lower():
+                updated.append((target_k_s, target_v_s))
+                found = True
+            else:
+                updated.append((k, v))
+        if not found:
+            updated.append((target_k_s, target_v_s))
+
+        serialized = ";".join(f"{k}={v}" for k, v in updated) + ";"
+        self._reg.write_value(op.hive, op.subkey, op.name, "REG_SZ", serialized)
 
     def is_enabled(self, tweak: TweakDefinition) -> bool:
         if tweak.kind == "power_plan":
             return self._is_power_high_perf_active()
+        if tweak.kind == "directx_flag":
+            return self._is_directx_flag_enabled(tweak)
 
         if not tweak.ops:
             return False
@@ -740,6 +1011,8 @@ class WindowsTweaksEngine:
 
         if tweak.kind == "power_plan":
             self._set_power_high_perf(enabled)
+        elif tweak.kind == "directx_flag":
+            self._set_directx_flag(tweak, enabled)
         else:
             for op in tweak.ops:
                 try:
@@ -759,6 +1032,12 @@ class WindowsTweaksEngine:
                                 op.hive, op.subkey, op.name, op.value_type, op.disabled_value
                             )
                 except PermissionError as exc:
+                    if get_process_integrity_level() == "low":
+                        raise PermissionError(
+                            f"Windows заблокировала запись в реестр ({op.hive}\\{op.subkey}) для «{tweak.title}», "
+                            "так как GameEdit запущен из папки с меткой Low Integrity. "
+                            "Перенесите или установите GameEdit в обычную папку (например C:\\Program Files\\GameEdit)."
+                        ) from exc
                     raise PermissionError(
                         f"Нет доступа к реестру ({op.hive}\\{op.subkey}) для «{tweak.title}». "
                         "Убедитесь, что GameEdit запущен от имени администратора и антивирус не блокирует запись."
@@ -818,40 +1097,198 @@ class WindowsTweaksEngine:
             "tweaks": self.list_tweaks(),
         }
 
-    def clean_temp_files(self) -> dict[str, Any]:
-        """Safely clean unlocked files in the current user's %TEMP% folder."""
-        temp_dir = Path(tempfile.gettempdir())
+    @staticmethod
+    def _clean_directory_contents(
+        root_dir: Path,
+        *,
+        skip_paths: set[Path] | None = None,
+    ) -> tuple[int, int, int, int]:
+        """Recursively delete all unlocked files inside root_dir without following symlinks.
+
+        Returns (removed_files, freed_bytes, skipped_locked, permission_denied).
+        """
+        removed_files = 0
+        freed_bytes = 0
+        skipped_locked = 0
+        permission_denied = 0
+        skip = skip_paths or set()
+
+        def _is_skipped(p: Path) -> bool:
+            if not skip:
+                return False
+            try:
+                rp = p.resolve()
+                return rp in skip
+            except OSError:
+                return False
+
+        def _unlink_file(path: Path) -> bool:
+            nonlocal removed_files, freed_bytes, skipped_locked, permission_denied
+            try:
+                size = path.stat().st_size if not path.is_symlink() else 0
+            except OSError:
+                size = 0
+            try:
+                path.unlink()
+                removed_files += 1
+                freed_bytes += size
+                return True
+            except PermissionError as exc:
+                # Clear read-only attribute and retry once (common for temp/cache files on Windows)
+                winerr = getattr(exc, "winerror", None)
+                if winerr not in (32, 33):
+                    try:
+                        os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+                        path.unlink()
+                        removed_files += 1
+                        freed_bytes += size
+                        return True
+                    except PermissionError:
+                        permission_denied += 1
+                        skipped_locked += 1
+                        return False
+                    except OSError:
+                        skipped_locked += 1
+                        return False
+                skipped_locked += 1
+                return False
+            except OSError:
+                skipped_locked += 1
+                return False
+
+        def _walk_and_clean(current: Path, is_root: bool) -> None:
+            nonlocal removed_files, skipped_locked, permission_denied
+            try:
+                entries = list(os.scandir(current))
+            except PermissionError:
+                permission_denied += 1
+                skipped_locked += 1
+                return
+            except OSError:
+                skipped_locked += 1
+                return
+
+            for entry in entries:
+                p = Path(entry.path)
+                if _is_skipped(p):
+                    skipped_locked += 1
+                    continue
+                try:
+                    if entry.is_symlink():
+                        p.unlink()
+                        removed_files += 1
+                    elif entry.is_dir(follow_symlinks=False):
+                        _walk_and_clean(p, is_root=False)
+                        try:
+                            p.rmdir()
+                        except OSError:
+                            pass
+                    else:
+                        _unlink_file(p)
+                except PermissionError:
+                    permission_denied += 1
+                    skipped_locked += 1
+                except OSError:
+                    skipped_locked += 1
+
+        _walk_and_clean(root_dir, is_root=True)
+        return removed_files, freed_bytes, skipped_locked, permission_denied
+
+    def _resolve_safe_temp_dirs(self) -> list[Path]:
+        """Resolve verified Windows TEMP directories without ever falling back to CWD."""
+        raw_candidates: list[Path] = []
+        for env_key in ("TEMP", "TMP"):
+            val = os.environ.get(env_key)
+            if val:
+                raw_candidates.append(Path(val))
+        local_app = os.environ.get("LOCALAPPDATA")
+        if local_app:
+            raw_candidates.append(Path(local_app) / "Temp")
+            raw_candidates.append(Path(local_app) / "Temp" / "Low")
+        if self.is_admin:
+            sys_root = os.environ.get("SystemRoot") or r"C:\Windows"
+            raw_candidates.append(Path(sys_root) / "Temp")
+
+        cwd_resolved = Path.cwd().resolve()
+        app_file_resolved = Path(__file__).resolve()
+        verified: list[Path] = []
+        seen: set[Path] = set()
+
+        for cand in raw_candidates:
+            try:
+                if not cand.exists() or cand.is_symlink() or not cand.is_dir():
+                    continue
+                res = cand.resolve()
+            except OSError:
+                continue
+            if res in seen:
+                continue
+            # Safety guards: never clean CWD or any parent of GameEdit itself
+            if res == cwd_resolved:
+                continue
+            if res == app_file_resolved or res in app_file_resolved.parents:
+                continue
+            name_low = res.name.lower()
+            parent_low = res.parent.name.lower() if res.parent else ""
+            if name_low not in ("temp", "tmp") and not (name_low == "low" and parent_low in ("temp", "tmp")):
+                continue
+            seen.add(res)
+            verified.append(res)
+
+        return verified
+
+    def clean_temp_files(self, *, roots: list[Path] | None = None) -> dict[str, Any]:
+        """Safely clean unlocked files in verified Windows TEMP folders (recursive, file-by-file)."""
+        targets = list(roots) if roots is not None else self._resolve_safe_temp_dirs()
+        skip_paths: set[Path] = set()
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            try:
+                skip_paths.add(Path(meipass).resolve())
+            except OSError:
+                pass
+
         removed_files = 0
         freed_bytes = 0
         skipped = 0
+        perm_denied = 0
 
-        for entry in list(temp_dir.iterdir()):
-            try:
-                if entry.is_symlink():
-                    # Unlink symlink/junction itself without ever descending into target
-                    entry.unlink()
-                    removed_files += 1
-                elif entry.is_file():
-                    size = entry.stat().st_size
-                    entry.unlink()
-                    removed_files += 1
-                    freed_bytes += size
-                elif entry.is_dir():
-                    size = sum(
-                        f.stat().st_size
-                        for f in entry.rglob("*")
-                        if not f.is_symlink() and f.is_file()
-                    )
-                    shutil.rmtree(entry)
-                    removed_files += 1
-                    freed_bytes += size
-            except OSError:
-                skipped += 1
+        for folder in targets:
+            if not folder.exists() or not folder.is_dir():
+                continue
+            r, b, s, pd = self._clean_directory_contents(folder, skip_paths=skip_paths)
+            removed_files += r
+            freed_bytes += b
+            skipped += s
+            perm_denied += pd
+
+        freed_mb = round(freed_bytes / (1024 * 1024), 2)
+        low_integrity_blocked = (
+            removed_files == 0
+            and perm_denied > 0
+            and roots is None
+            and get_process_integrity_level() == "low"
+        )
+
+        if removed_files > 0:
+            extra = f" · занято программами: {skipped}" if skipped > 0 else ""
+            message = f"Очищено {freed_mb} МБ (удалено файлов: {removed_files}){extra}"
+        elif low_integrity_blocked:
+            message = (
+                "Windows заблокировала доступ к папке TEMP, так как GameEdit запущен из папки Low Integrity. "
+                "Установите GameEdit в C:\\Program Files\\GameEdit или перенесите в обычную папку."
+            )
+        elif skipped > 0:
+            message = f"Все оставшиеся файлы в TEMP сейчас используются открытыми программами (пропущено: {skipped})."
+        else:
+            message = "Папка TEMP уже чиста."
 
         return {
             "removed_items": removed_files,
             "skipped_locked": skipped,
-            "freed_mb": round(freed_bytes / (1024 * 1024), 2),
+            "permission_denied": perm_denied,
+            "freed_mb": freed_mb,
+            "message": message,
         }
 
     def flush_dns(self) -> dict[str, Any]:
@@ -859,6 +1296,391 @@ class WindowsTweaksEngine:
         if res.returncode != 0:
             raise RuntimeError("Не удалось очистить DNS-кэш.")
         return {"message": "DNS-кэш успешно очищен."}
+
+    def clean_shader_cache(self, *, roots: list[Path] | None = None) -> dict[str, Any]:
+        """Safely clean unlocked GPU shader cache files (NVIDIA / AMD / DirectX / Intel)."""
+        if roots is None:
+            local_app = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+            candidates = [
+                local_app / "NVIDIA" / "DXCache",
+                local_app / "NVIDIA" / "GLCache",
+                local_app / "D3DSCache",
+                local_app / "AMD" / "DxCache",
+                local_app / "AMD" / "GLCache",
+                local_app / "Intel" / "ShaderCache",
+            ]
+        else:
+            candidates = list(roots)
+
+        removed_files = 0
+        freed_bytes = 0
+        skipped = 0
+        perm_denied = 0
+        cleaned_dirs: list[str] = []
+
+        for folder in candidates:
+            if not folder.exists() or not folder.is_dir():
+                continue
+            r, b, s, pd = self._clean_directory_contents(folder)
+            removed_files += r
+            freed_bytes += b
+            skipped += s
+            perm_denied += pd
+            if r > 0:
+                cleaned_dirs.append(folder.name)
+
+        freed_mb = round(freed_bytes / (1024 * 1024), 2)
+        low_integrity_blocked = (
+            removed_files == 0
+            and perm_denied > 0
+            and roots is None
+            and get_process_integrity_level() == "low"
+        )
+        if removed_files > 0:
+            message = f"Кэш шейдеров GPU очищен: {freed_mb} МБ (файлов: {removed_files})"
+        elif low_integrity_blocked:
+            message = (
+                "Windows заблокировала доступ к кэшу шейдеров (Low Integrity). "
+                "Запустите установленный GameEdit из C:\\Program Files\\GameEdit."
+            )
+        elif skipped > 0:
+            message = f"Файлы кэша шейдеров сейчас используются системой (пропущено: {skipped})."
+        else:
+            message = "Кэш шейдеров GPU уже чист."
+
+        return {
+            "removed_items": removed_files,
+            "skipped_locked": skipped,
+            "permission_denied": perm_denied,
+            "freed_mb": freed_mb,
+            "cleaned_dirs": cleaned_dirs,
+            "message": message,
+        }
+
+    def reset_network_stack(self) -> dict[str, Any]:
+        """Flush DNS cache and reset Windows Winsock catalog (requires Administrator)."""
+        if not self.is_admin:
+            raise PermissionError("Сброс сетевого стека требует прав администратора.")
+        _run_hidden([resolve_system_binary("ipconfig"), "/flushdns"], timeout=10)
+        res = _run_hidden([resolve_system_binary("netsh"), "winsock", "reset"], timeout=15)
+        if res.returncode != 0:
+            raise RuntimeError("Не удалось выполнить сброс сетевого стека Winsock.")
+        return {
+            "message": "Сетевой стек (DNS + Winsock) сброшен. Рекомендуется перезагрузить ПК.",
+            "requires_reboot": True,
+        }
+
+    @staticmethod
+    def _read_display_refresh_info() -> dict[str, int] | None:
+        """Read current primary monitor resolution, active Hz, and max supported Hz at that resolution."""
+        if sys.platform != "win32":
+            return None
+        try:
+            class _DEVMODEW(ctypes.Structure):
+                _fields_ = [
+                    ("dmDeviceName", wintypes.WCHAR * 32),
+                    ("dmSpecVersion", wintypes.WORD),
+                    ("dmDriverVersion", wintypes.WORD),
+                    ("dmSize", wintypes.WORD),
+                    ("dmDriverExtra", wintypes.WORD),
+                    ("dmFields", wintypes.DWORD),
+                    ("dmPositionX", wintypes.LONG),
+                    ("dmPositionY", wintypes.LONG),
+                    ("dmDisplayOrientation", wintypes.DWORD),
+                    ("dmDisplayFixedOutput", wintypes.DWORD),
+                    ("dmColor", ctypes.c_short),
+                    ("dmDuplex", ctypes.c_short),
+                    ("dmYResolution", ctypes.c_short),
+                    ("dmTTOption", ctypes.c_short),
+                    ("dmCollate", ctypes.c_short),
+                    ("dmFormName", wintypes.WCHAR * 32),
+                    ("dmLogPixels", wintypes.WORD),
+                    ("dmBitsPerPel", wintypes.DWORD),
+                    ("dmPelsWidth", wintypes.DWORD),
+                    ("dmPelsHeight", wintypes.DWORD),
+                    ("dmDisplayFlags", wintypes.DWORD),
+                    ("dmDisplayFrequency", wintypes.DWORD),
+                    ("dmICMMethod", wintypes.DWORD),
+                    ("dmICMIntent", wintypes.DWORD),
+                    ("dmMediaType", wintypes.DWORD),
+                    ("dmDitherType", wintypes.DWORD),
+                    ("dmReserved1", wintypes.DWORD),
+                    ("dmReserved2", wintypes.DWORD),
+                    ("dmPanningWidth", wintypes.DWORD),
+                    ("dmPanningHeight", wintypes.DWORD),
+                ]
+
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            user32.EnumDisplaySettingsW.argtypes = [
+                wintypes.LPCWSTR,
+                wintypes.DWORD,
+                ctypes.POINTER(_DEVMODEW),
+            ]
+            user32.EnumDisplaySettingsW.restype = wintypes.BOOL
+
+            cur = _DEVMODEW()
+            cur.dmSize = ctypes.sizeof(_DEVMODEW)
+            ENUM_CURRENT_SETTINGS = 0xFFFFFFFF
+            if not user32.EnumDisplaySettingsW(None, ENUM_CURRENT_SETTINGS, ctypes.byref(cur)):
+                return None
+
+            cur_w = int(cur.dmPelsWidth)
+            cur_h = int(cur.dmPelsHeight)
+            cur_hz = int(cur.dmDisplayFrequency)
+            max_hz = cur_hz
+
+            mode = _DEVMODEW()
+            mode.dmSize = ctypes.sizeof(_DEVMODEW)
+            idx = 0
+            while idx < 512 and user32.EnumDisplaySettingsW(None, idx, ctypes.byref(mode)):
+                if int(mode.dmPelsWidth) == cur_w and int(mode.dmPelsHeight) == cur_h:
+                    hz = int(mode.dmDisplayFrequency)
+                    if hz > max_hz:
+                        max_hz = hz
+                idx += 1
+
+            return {"width": cur_w, "height": cur_h, "current_hz": cur_hz, "max_hz": max_hz}
+        except Exception:
+            return None
+
+    @staticmethod
+    def _read_ram_info() -> dict[str, Any] | None:
+        if sys.platform != "win32":
+            return None
+        try:
+            class _MEMORYSTATUSEX(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", wintypes.DWORD),
+                    ("dwMemoryLoad", wintypes.DWORD),
+                    ("ullTotalPhys", ctypes.c_uint64),
+                    ("ullAvailPhys", ctypes.c_uint64),
+                    ("ullTotalPageFile", ctypes.c_uint64),
+                    ("ullAvailPageFile", ctypes.c_uint64),
+                    ("ullTotalVirtual", ctypes.c_uint64),
+                    ("ullAvailVirtual", ctypes.c_uint64),
+                    ("ullAvailExtendedVirtual", ctypes.c_uint64),
+                ]
+
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.GlobalMemoryStatusEx.argtypes = [ctypes.POINTER(_MEMORYSTATUSEX)]
+            k32.GlobalMemoryStatusEx.restype = wintypes.BOOL
+            st = _MEMORYSTATUSEX()
+            st.dwLength = ctypes.sizeof(_MEMORYSTATUSEX)
+            if not k32.GlobalMemoryStatusEx(ctypes.byref(st)):
+                return None
+            total_gb = round(st.ullTotalPhys / (1024**3), 1)
+            avail_gb = round(st.ullAvailPhys / (1024**3), 1)
+            return {
+                "total_gb": total_gb,
+                "avail_gb": avail_gb,
+                "used_pct": int(st.dwMemoryLoad),
+            }
+        except Exception:
+            return None
+
+    @staticmethod
+    def _read_system_disk_info() -> dict[str, Any] | None:
+        try:
+            drive = os.environ.get("SystemDrive", "C:") + os.sep
+            usage = shutil.disk_usage(drive)
+            total_gb = round(usage.total / (1024**3), 1)
+            free_gb = round(usage.free / (1024**3), 1)
+            free_pct = round((usage.free / usage.total) * 100, 1) if usage.total > 0 else 0.0
+            return {
+                "drive": drive.rstrip("\\/"),
+                "total_gb": total_gb,
+                "free_gb": free_gb,
+                "free_pct": free_pct,
+            }
+        except Exception:
+            return None
+
+    def get_preflight_diagnostics(
+        self,
+        *,
+        display_info: dict[str, int] | None = None,
+        ram_info: dict[str, Any] | None = None,
+        disk_info: dict[str, Any] | None = None,
+        running_games: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Fast Pre-Flight PC readiness scan detecting silent FPS / latency killers."""
+        from app.core.game_watcher import WATCHED_GAME_LABELS, detect_running_games
+
+        if running_games is not None:
+            detected_games = [str(g).strip().lower() for g in running_games if str(g).strip()]
+        elif self._enable_live_hooks:
+            detected_games = detect_running_games()
+        else:
+            detected_games = []
+        running_games_meta = [
+            {"id": gid, "name": WATCHED_GAME_LABELS.get(gid, gid)}
+            for gid in detected_games
+        ]
+        games_label = ", ".join(item["name"] for item in running_games_meta)
+
+        checks: list[dict[str, Any]] = []
+
+        # 1. Monitor refresh rate check
+        disp = display_info if display_info is not None else self._read_display_refresh_info()
+        if disp and disp.get("current_hz"):
+            cur_hz = int(disp["current_hz"])
+            max_hz = int(disp.get("max_hz") or cur_hz)
+            res_str = f"{disp.get('width', 0)}×{disp.get('height', 0)}"
+            if max_hz > cur_hz + 10:
+                checks.append(
+                    {
+                        "id": "display_hz",
+                        "title": "Частота монитора",
+                        "status": "warn",
+                        "value": f"{cur_hz} Гц (доступно {max_hz} Гц)",
+                        "detail": f"Монитор ({res_str}) работает ниже максимума. Откройте «Параметры экрана → Расширенные параметры дисплея» и выберите {max_hz} Гц.",
+                        "fix_action": None,
+                    }
+                )
+            else:
+                checks.append(
+                    {
+                        "id": "display_hz",
+                        "title": "Частота монитора",
+                        "status": "ok",
+                        "value": f"{cur_hz} Гц ({res_str})",
+                        "detail": "Монитор работает на максимальной поддерживаемой герцовке.",
+                        "fix_action": None,
+                    }
+                )
+
+        # 2. RAM pressure check (aware of currently running games)
+        ram = ram_info if ram_info is not None else self._read_ram_info()
+        if ram:
+            used_pct = int(ram["used_pct"])
+            avail_gb = float(ram["avail_gb"])
+            total_gb = float(ram["total_gb"])
+            if running_games_meta:
+                if used_pct >= 95 or avail_gb < 0.8:
+                    checks.append(
+                        {
+                            "id": "ram_usage",
+                            "title": "Оперативная память (RAM)",
+                            "status": "warn",
+                            "value": f"Занято {used_pct}% (свободно {avail_gb} / {total_gb} ГБ)",
+                            "detail": f"Сейчас запущена игра ({games_label}), свободной ОЗУ осталось критически мало. Закройте лишние фоновые программы в «Игровом бусте».",
+                            "fix_action": "open_boost",
+                        }
+                    )
+                elif used_pct >= 75 or avail_gb < 3.0:
+                    checks.append(
+                        {
+                            "id": "ram_usage",
+                            "title": "Оперативная память (RAM)",
+                            "status": "ok",
+                            "value": f"Занято {used_pct}% (свободно {avail_gb} / {total_gb} ГБ)",
+                            "detail": f"Сейчас запущена игра: {games_label} — повышенная загрузка ОЗУ ожидаема во время игры.",
+                            "fix_action": None,
+                        }
+                    )
+                else:
+                    checks.append(
+                        {
+                            "id": "ram_usage",
+                            "title": "Оперативная память (RAM)",
+                            "status": "ok",
+                            "value": f"Свободно {avail_gb} / {total_gb} ГБ ({used_pct}%)",
+                            "detail": f"Сейчас запущена игра: {games_label}. Свободной оперативной памяти достаточно.",
+                            "fix_action": None,
+                        }
+                    )
+            elif used_pct >= 75 or avail_gb < 3.0:
+                checks.append(
+                    {
+                        "id": "ram_usage",
+                        "title": "Оперативная память (RAM)",
+                        "status": "warn",
+                        "value": f"Занято {used_pct}% (свободно {avail_gb} / {total_gb} ГБ)",
+                        "detail": "Высокая загрузка ОЗУ перед запуском игры может вызвать фризы. Запустите «Игровой буст».",
+                        "fix_action": "open_boost",
+                    }
+                )
+            else:
+                checks.append(
+                    {
+                        "id": "ram_usage",
+                        "title": "Оперативная память (RAM)",
+                        "status": "ok",
+                        "value": f"Свободно {avail_gb} / {total_gb} ГБ ({used_pct}%)",
+                        "detail": "Достаточно свободной оперативной памяти для стабильного фреймтайма.",
+                        "fix_action": None,
+                    }
+                )
+
+        # 3. System SSD free space check
+        disk = disk_info if disk_info is not None else self._read_system_disk_info()
+        if disk:
+            free_gb = float(disk["free_gb"])
+            free_pct = float(disk["free_pct"])
+            if free_gb < 20.0 or free_pct < 12.0:
+                checks.append(
+                    {
+                        "id": "disk_space",
+                        "title": f"Системный диск ({disk['drive']})",
+                        "status": "warn",
+                        "value": f"Свободно {free_gb} ГБ ({free_pct}%)",
+                        "detail": "Мало свободного места на диске замедляет SSD и файл подкачки. Очистите TEMP и кэш шейдеров.",
+                        "fix_action": "clean_temp",
+                    }
+                )
+            else:
+                checks.append(
+                    {
+                        "id": "disk_space",
+                        "title": f"Системный диск ({disk['drive']})",
+                        "status": "ok",
+                        "value": f"Свободно {free_gb} ГБ ({free_pct}%)",
+                        "detail": "Запаса места на системном диске достаточно для кэша и файла подкачки.",
+                        "fix_action": None,
+                    }
+                )
+
+        # 4. Core gaming tweaks readiness (mouse accel, Game DVR, Game Mode, Power Plan)
+        core_ids = ("mouse_no_accel", "disable_game_dvr", "game_mode_on", "power_high_perf")
+        missing_core = [
+            self._by_id[tid].title
+            for tid in core_ids
+            if tid in self._by_id and not self.is_enabled(self._by_id[tid])
+        ]
+        if missing_core:
+            checks.append(
+                {
+                    "id": "core_tweaks",
+                    "title": "Базовые игровые твики",
+                    "status": "warn",
+                    "value": f"Не включено: {len(missing_core)} из {len(core_ids)}",
+                    "detail": "Рекомендуется включить: " + ", ".join(missing_core[:3]) + ("..." if len(missing_core) > 3 else "."),
+                    "fix_action": "apply_preset",
+                }
+            )
+        else:
+            checks.append(
+                {
+                    "id": "core_tweaks",
+                    "title": "Базовые игровые твики",
+                    "status": "ok",
+                    "value": "4 / 4 активны",
+                    "detail": "Мышь 1:1 без акселерации, Game Mode, отключение Game DVR и высокая производительность включены.",
+                    "fix_action": None,
+                }
+            )
+
+        ok_count = sum(1 for c in checks if c["status"] == "ok")
+        total = len(checks)
+        score = round((ok_count / total) * 100) if total else 100
+        return {
+            "score": score,
+            "ok_count": ok_count,
+            "warn_count": total - ok_count,
+            "total": total,
+            "running_games": running_games_meta,
+            "checks": checks,
+        }
 
     def restart_explorer(self) -> dict[str, Any]:
         _run_hidden([resolve_system_binary("taskkill"), "/f", "/im", "explorer.exe"], timeout=10)
@@ -893,14 +1715,14 @@ class WindowsTweaksEngine:
 
         if getattr(sys, "frozen", False):
             executable = sys.executable
-            params = ""
+            params = subprocess.list2cmdline(["--no-elevate"])
         else:
             # Prefer pythonw.exe so no console flashes
             exe_path = Path(sys.executable)
             pythonw = exe_path.with_name("pythonw.exe")
             executable = str(pythonw if pythonw.exists() else exe_path)
             main_script = Path(__file__).resolve().parent.parent.parent / "main.py"
-            params = f'"{main_script}"'
+            params = subprocess.list2cmdline([str(main_script), "--no-elevate"])
 
         rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", executable, params, None, 1)
         if rc <= 32:

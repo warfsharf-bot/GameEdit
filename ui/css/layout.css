@@ -1,7 +1,145 @@
+:root {
+  --titlebar-height: 36px;
+}
+
+/* Custom Integrated App Titlebar */
+.app-titlebar {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  height: var(--titlebar-height);
+  width: 100vw;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border-subtle);
+  user-select: none;
+  position: relative;
+  z-index: 50;
+}
+
+.app-titlebar-drag {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  cursor: default;
+}
+
+.titlebar-logo {
+  width: 19px;
+  height: 19px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid var(--border-accent);
+  background: var(--bg-surface);
+  box-shadow: 0 0 10px -2px var(--accent-glow);
+}
+
+.titlebar-logo img,
+.titlebar-logo svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.titlebar-brand {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  background: linear-gradient(110deg, var(--text-primary) 35%, var(--accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.titlebar-sep {
+  font-size: 11px;
+  color: var(--text-muted);
+  opacity: 0.55;
+}
+
+.titlebar-sub {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.window-controls {
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+}
+
+.window-controls.hidden {
+  display: none;
+}
+
+.win-ctrl-btn {
+  width: 46px;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  opacity: 0.78;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+}
+
+.win-ctrl-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  opacity: 1;
+}
+
+.win-ctrl-btn.is-close:hover {
+  background: #e11d48;
+  color: #ffffff;
+  opacity: 1;
+}
+
+/* Frameless resize hit edges */
+.win-resize-edge {
+  position: fixed;
+  z-index: 90;
+  display: none;
+}
+
+body.is-frameless:not(.is-maximized) .win-resize-edge {
+  display: block;
+}
+
+.win-resize-edge.edge-n { top: 0; left: 8px; right: 8px; height: 3px; cursor: ns-resize; }
+.win-resize-edge.edge-s { bottom: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.win-resize-edge.edge-e { top: 8px; bottom: 8px; right: 0; width: 5px; cursor: ew-resize; }
+.win-resize-edge.edge-w { top: 8px; bottom: 8px; left: 0; width: 5px; cursor: ew-resize; }
+.win-resize-edge.edge-nw { top: 0; left: 0; width: 8px; height: 8px; cursor: nwse-resize; }
+.win-resize-edge.edge-ne { top: 0; right: 0; width: 5px; height: 5px; cursor: nesw-resize; }
+.win-resize-edge.edge-sw { bottom: 0; left: 0; width: 8px; height: 8px; cursor: nesw-resize; }
+.win-resize-edge.edge-se { bottom: 0; right: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+
+body.is-frameless:not(.is-maximized)::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  border: 1px solid var(--border-subtle);
+  pointer-events: none;
+  z-index: 95;
+}
+
 .app-shell {
   display: grid;
   grid-template-columns: 256px minmax(0, 1fr);
-  height: 100vh;
+  height: calc(100vh - var(--titlebar-height));
   width: 100vw;
   background:
     radial-gradient(ellipse 68% 48% at 84% -8%, var(--glow-bg-1), transparent 62%),
@@ -456,7 +594,8 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  height: 100vh;
+  height: 100%;
+  min-height: 0;
 }
 
 .topbar {

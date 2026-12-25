@@ -71,6 +71,7 @@ SUPPORTED_SENS_GAMES: dict[str, dict[str, str]] = {
     "tarkov": {"label": "Escape from Tarkov (Control.ini)", "key": "MouseSensitivity"},
     "deadlock": {"label": "Deadlock (autoexec.cfg / user_convars)", "key": "sensitivity"},
     "tf2": {"label": "Team Fortress 2 (config.cfg)", "key": "sensitivity"},
+    "dbd": {"label": "Dead by Daylight (GameUserSettings.ini)", "key": "KillerMouseSensitivity"},
 }
 
 
@@ -225,6 +226,14 @@ def _patch_tarkov_sens(content: str, sens_value: float) -> str:
         data = {}
     data["MouseSensitivity"] = round(sens_value, 4)
     return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+
+
+def _read_dbd_sens(content: str) -> float | None:
+    for key in ("KillerMouseSensitivity", "SurvivorMouseSensitivity"):
+        m = re.search(rf"^\s*{key}\s*=\s*([0-9]+(?:\.[0-9]+)?)", content, re.IGNORECASE | re.MULTILINE)
+        if m:
+            return float(m.group(1))
+    return None
 
 
 class ConfigSensitivityService:
@@ -438,6 +447,15 @@ class ConfigSensitivityService:
                     found.append(cand)
             return _dedupe_paths(found)
 
+        if game_id == "dbd":
+            if custom_dir and (custom_dir / "GameUserSettings.ini").is_file():
+                found.append(custom_dir / "GameUserSettings.ini")
+            for sub in ("WindowsClient", "WindowsNoEditor", "EGS"):
+                cand = local_app / "DeadByDaylight" / "Saved" / "Config" / sub / "GameUserSettings.ini"
+                if cand.is_file():
+                    found.append(cand)
+            return _dedupe_paths(found)
+
         return found
 
     def read_sensitivity(
@@ -489,6 +507,8 @@ class ConfigSensitivityService:
                 val = _read_minecraft_sens(content)
             elif game_id == "tarkov":
                 val = _read_tarkov_sens(content)
+            elif game_id == "dbd":
+                val = _read_dbd_sens(content)
 
             if val is not None:
                 return {
@@ -562,6 +582,17 @@ class ConfigSensitivityService:
             new_text, _ = patch_colon_kv_text(content, {"mouseSensitivity": f"{mc_float:.6f}"})
         elif game_id == "tarkov":
             new_text = _patch_tarkov_sens(content, sens_val)
+        elif game_id == "dbd":
+            rounded = str(max(0, min(100, int(round(sens_val)))))
+            new_text, _ = patch_ini_text(
+                content,
+                {
+                    "/Script/DeadByDaylight.DBDGameUserSettings": {
+                        "KillerMouseSensitivity": rounded,
+                        "SurvivorMouseSensitivity": rounded,
+                    }
+                },
+            )
         else:  # pragma: no cover
             raise ValueError(f"Формат для '{game_id}' не поддерживается.")
 

@@ -109,6 +109,9 @@ def _build_game_extras(game: GameDefinition, sensitivity: float) -> dict[str, An
         extras["hint"] = f"Консоль CS2: sensitivity {sensitivity:.{game.decimals}f}"
     elif game.id == "r6s":
         extras["hint"] = "При стандартном MouseSensitivityMultiplierUnit = 0.02"
+    elif game.id == "dbd":
+        rounded = max(0, min(100, int(round(sensitivity))))
+        extras["hint"] = f"GameUserSettings.ini → KillerMouseSensitivity={rounded} / SurvivorMouseSensitivity={rounded}"
     return extras
 
 

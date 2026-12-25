@@ -1,6 +1,7 @@
 /** In-place App Updater UI: sidebar update button, live progress modal, and state sync. */
 
 import { api } from "./bridge.js";
+import { getLanguage, translateText } from "./i18n.js";
 import { escapeHtml, openModal, showToast } from "./ui-helpers.js";
 
 const UPDATE_ICON_SVG = `
@@ -32,9 +33,147 @@ function notifyListeners(store) {
 export function formatBytes(bytes) {
   const n = Number(bytes || 0);
   if (!Number.isFinite(n) || n <= 0) return "";
-  if (n < 1024) return `${n} Б`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} КБ`;
-  return `${(n / (1024 * 1024)).toFixed(1)} МБ`;
+  const isRu = getLanguage() === "ru";
+  if (n < 1024) return isRu ? `${n} Б` : `${n} B`;
+  if (n < 1024 * 1024) return isRu ? `${(n / 1024).toFixed(1)} КБ` : `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 * 1024 * 1024) {
+    return isRu ? `${(n / (1024 * 1024)).toFixed(1)} МБ` : `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  return isRu ? `${(n / (1024 * 1024 * 1024)).toFixed(2)} ГБ` : `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+const CYRILLIC_RE = /[А-Яа-яЁё]/;
+
+function extractLanguageSection(raw, lang) {
+  const text = String(raw || "").replace(/\r\n/g, "\n").trim();
+  if (!text) return "";
+
+  // 1. Explicit HTML comment markers: <!-- lang:en --> ... <!-- lang:ru -->
+  const commentRe = /<!--\s*(?:lang\s*:\s*)?(ru|en)\s*-->/gi;
+  const commentMatches = [...text.matchAll(commentRe)];
+  if (commentMatches.length >= 2) {
+    const sections = {};
+    for (let i = 0; i < commentMatches.length; i += 1) {
+      const code = commentMatches[i][1].toLowerCase();
+      const start = commentMatches[i].index + commentMatches[i][0].length;
+      const end = i + 1 < commentMatches.length ? commentMatches[i + 1].index : text.length;
+      sections[code] = text.slice(start, end).trim();
+    }
+    if (sections[lang]) return sections[lang];
+  }
+
+  // 2. Bilingual markdown headings: ## English / ## Русский (or ## EN / ## RU)
+  const headingRe = /^#{1,3}\s+(English|EN|Русский|RU)\s*$/gim;
+  const headingMatches = [...text.matchAll(headingRe)];
+  if (headingMatches.length >= 2) {
+    const sections = {};
+    for (let i = 0; i < headingMatches.length; i += 1) {
+      const label = headingMatches[i][1].toLowerCase();
+      const code = label === "english" || label === "en" ? "en" : "ru";
+      const start = headingMatches[i].index + headingMatches[i][0].length;
+      const end = i + 1 < headingMatches.length ? headingMatches[i + 1].index : text.length;
+      sections[code] = text.slice(start, end).trim();
+    }
+    if (sections[lang]) return sections[lang];
+  }
+
+  return text;
+}
+
+function formatInlineReleaseMd(text) {
+  let html = escapeHtml(text);
+  // Inline code spans: `code`
+  html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
+  // Bold spans: **text**
+  html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  return html;
+}
+
+function translateReleaseLine(line, lang) {
+  if (lang === "ru" || !CYRILLIC_RE.test(line)) return line;
+  const direct = translateText(line);
+  if (direct !== line) return direct;
+  // Also try matching without bold/code markdown wrappers around a bullet title: "**Title**: desc"
+  const leadBold = /^\*\*([^*]+)\*\*(\s*[:—–-]\s*)(.+)$/.exec(line);
+  if (leadBold) {
+    const trTitle = translateText(leadBold[1].trim());
+    const trRest = translateText(leadBold[3].trim());
+    if (trTitle !== leadBold[1].trim() || trRest !== leadBold[3].trim()) {
+      return `**${trTitle}**${leadBold[2]}${trRest}`;
+    }
+  }
+  return line;
+}
+
+function renderMarkdownBlocks(rawText, lang) {
+  const lines = String(rawText || "").replace(/\r\n/g, "\n").split("\n");
+  const blocks = [];
+  let listItems = [];
+  let translatedPlain = "";
+
+  const flushList = () => {
+    if (!listItems.length) return;
+    blocks.push(`<ul class="update-notes-list">${listItems.join("")}</ul>`);
+    listItems = [];
+  };
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      flushList();
+      continue;
+    }
+
+    const hMatch = /^(#{1,4})\s+(.+)$/.exec(trimmed);
+    if (hMatch) {
+      flushList();
+      const level = hMatch[1].length <= 2 ? "h4" : "h5";
+      const content = translateReleaseLine(hMatch[2].trim(), lang);
+      translatedPlain += ` ${content}`;
+      blocks.push(`<${level} class="update-notes-heading">${formatInlineReleaseMd(content)}</${level}>`);
+      continue;
+    }
+
+    const liMatch = /^[-*•]\s+(.+)$/.exec(trimmed);
+    if (liMatch) {
+      const content = translateReleaseLine(liMatch[1].trim(), lang);
+      translatedPlain += ` ${content}`;
+      listItems.push(`<li>${formatInlineReleaseMd(content)}</li>`);
+      continue;
+    }
+
+    flushList();
+    const content = translateReleaseLine(trimmed, lang);
+    translatedPlain += ` ${content}`;
+    blocks.push(`<p class="update-notes-para">${formatInlineReleaseMd(content)}</p>`);
+  }
+  flushList();
+
+  return { html: blocks.join(""), plainText: translatedPlain.trim() };
+}
+
+function renderReleaseNotesHtml(rawNotes) {
+  const lang = getLanguage();
+  const scoped = extractLanguageSection(rawNotes, lang);
+  if (!scoped) return "";
+
+  const { html, plainText } = renderMarkdownBlocks(scoped, lang);
+  if (lang !== "ru" && CYRILLIC_RE.test(plainText)) {
+    const letters = (plainText.match(/[A-Za-zА-Яа-яЁё]/g) || []).length;
+    const cyr = (plainText.match(/[А-Яа-яЁё]/g) || []).length;
+    if (letters > 0 && cyr / letters > 0.25) {
+      return `
+        <div class="update-notes-fallback">
+          <p class="update-notes-para">${escapeHtml(translateText("Описание этого обновления доступно только на русском языке."))}</p>
+          <details class="update-notes-original">
+            <summary>${escapeHtml(translateText("Показать оригинал"))}</summary>
+            <div class="update-notes-md no-i18n" data-no-i18n="1">${html}</div>
+          </details>
+        </div>
+      `;
+    }
+  }
+  return `<div class="update-notes-md">${html}</div>`;
 }
 
 export function isUpdateBusy(state) {
@@ -223,7 +362,7 @@ export function renderUpdateStatusHtml(u) {
     ? `
       <div class="update-notes-box">
         <div class="update-notes-title">Что нового в v${escapeHtml(latestVer)}</div>
-        <div class="update-notes-text">${escapeHtml(u.release_notes)}</div>
+        <div class="update-notes-text">${renderReleaseNotesHtml(u.release_notes)}</div>
       </div>
     `
     : "";

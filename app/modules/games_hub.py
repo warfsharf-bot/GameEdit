@@ -11,6 +11,7 @@ from typing import Any
 
 from app.config import CONFIG
 from app.core.config_builder import ConfigBuilderService, build_game_config, get_builder_schema
+from app.core.game_audit import get_game_profit_profile
 from app.core.game_optimizer import GameAutoOptimizer
 from app.core.security import resolve_system_binary
 from app.data.registry import GameRegistry
@@ -77,6 +78,7 @@ class GamesHubModule:
                     "pro_count": len(pros),
                     "binds_count": len(hub.get("binds", [])),
                     "settings_count": len(hub.get("graphics_settings", [])),
+                    "profit": get_game_profit_profile(game.id),
                 }
             )
         self._hubs = enriched

@@ -41,9 +41,12 @@ from typing import Any, Callable
 
 from app.config import CONFIG
 from app.core import ed25519
-from app.core.licensing import PRO_PUBLIC_KEY_HEX
 from app.core.security import atomic_write_text, resolve_system_binary, restrict_file_to_current_user
 from app.core.tweaks_engine import is_low_integrity_process
+
+# Embedded 32-byte Ed25519 PUBLIC key for verifying signed release manifests (safe to publish).
+UPDATE_PUBLIC_KEY_HEX = "b001f0db0e22d17700ceadc992b713f2b87b8a0a9fa1a8a8af91bc722aaddf83"
+PRO_PUBLIC_KEY_HEX = UPDATE_PUBLIC_KEY_HEX
 
 DEFAULT_GITHUB_REPO = "warfsharf-bot/GameEdit"
 UPDATE_MANIFEST_FILENAME = "update_manifest.json"
@@ -917,16 +920,18 @@ class AppUpdaterService:
                 error="",
             )
 
+        current_is_ahead = bool(latest_ver and is_newer_version(self._current_version, latest_ver))
+
         return self._set_state(
             status="up_to_date",
-            latest_version=latest_ver or self._current_version,
+            latest_version=self._current_version if current_is_ahead else (latest_ver or self._current_version),
             update_available=False,
-            release_notes=release.get("release_notes", ""),
-            published_at=release.get("published_at", ""),
+            release_notes="" if current_is_ahead else release.get("release_notes", ""),
+            published_at="" if current_is_ahead else release.get("published_at", ""),
             asset_name="",
             size_bytes=0,
-            verified_signature=bool(release.get("verified_signature")),
-            has_checksum=bool(release.get("sha256")),
+            verified_signature=False if current_is_ahead else bool(release.get("verified_signature")),
+            has_checksum=False if current_is_ahead else bool(release.get("sha256")),
             checked_at=checked_at,
             message=f"У вас установлена актуальная версия GameEdit v{self._current_version}.",
             error="",
@@ -947,7 +952,7 @@ class AppUpdaterService:
             str(script_path),
         ]
         if need_elevation:
-            params = " ".join(f'"{a}"' if (" " in a or "\\" in a) else a for a in args_list)
+            params = subprocess.list2cmdline(args_list)
             rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", ps_exe, params, None, 0)
             return rc > 32
 

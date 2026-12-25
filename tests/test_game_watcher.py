@@ -101,11 +101,40 @@ def test_bridge_watcher_rules_and_auto_crosshair_switch(tmp_path: Path) -> None:
         assert del_res["ok"] is True
         assert "cs2" not in del_res["data"]["config"]["rules"]
 
-        # Bootstrap includes mouse_lab module and config_sens_support + game_watcher
+        # Bootstrap includes standalone game_watcher & mouse_lab, with profiles ALWAYS last in main nav
         boot = bridge.get_bootstrap()["data"]
         mod_ids = [m["id"] for m in boot["modules"]]
+        main_mods = [m["id"] for m in boot["modules"] if m.get("position") != "bottom"]
         assert "mouse_lab" in mod_ids
+        assert "game_watcher" in mod_ids
+        assert main_mods[-1] == "profiles"
         assert boot["config_sens_support"]["cs2"]["supported"] is True
         assert boot["config_sens_support"]["valorant"]["supported"] is False
     finally:
         bridge.shutdown()
+
+
+def test_window_signature_fallback_detects_games_and_ignores_browsers() -> None:
+    from app.core.game_watcher import detect_running_games, match_window_to_game
+
+    # Strict game window matching (works even under Low Integrity / BattlEye / Vanguard)
+    assert match_window_to_game("UnrealWindow", "PUBG: BATTLEGROUNDS ") == "pubg"
+    assert match_window_to_game("SDL_app", "Counter-Strike 2") == "cs2"
+    assert match_window_to_game("UnrealWindow", "VALORANT  ") == "valorant"
+    assert match_window_to_game("Respawn001", "Apex Legends") == "apex"
+
+    # Must NEVER false-positive on browsers, Explorer, Telegram, or WinForms
+    assert match_window_to_game("Chrome_WidgetWin_1", "PUBG: BATTLEGROUNDS - YouTube") is None
+    assert match_window_to_game("CabinetWClass", "PUBG") is None
+    assert match_window_to_game("Qt6121QWindowIcon", "VALORANT") is None
+    assert match_window_to_game("WindowsForms10.Window.8.app.0.abc", "GameEdit") is None
+
+    # Combined detector catches PUBG via window signature even when process snapshot is empty
+    detected = detect_running_games(
+        process_lister=lambda: set(),
+        window_lister=lambda: [
+            ("Chrome_WidgetWin_1", "Counter-Strike 2 - Twitch"),
+            ("UnrealWindow", "PUBG: BATTLEGROUNDS "),
+        ],
+    )
+    assert detected == ["pubg"]

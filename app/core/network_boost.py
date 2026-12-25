@@ -14,8 +14,13 @@ from __future__ import annotations
 
 import concurrent.futures
 import ctypes
+import json
+import os
+import random
+import re
 import socket
 import ssl
+import struct
 import subprocess
 import sys
 import time
@@ -78,6 +83,7 @@ PING_GAMES: tuple[dict[str, str], ...] = (
     {"id": "tarkov", "name": "Escape from Tarkov"},
     {"id": "rust", "name": "Rust"},
     {"id": "marvel_rivals", "name": "Marvel Rivals / Finals"},
+    {"id": "dbd", "name": "Dead by Daylight"},
 )
 
 SERVER_ENDPOINTS: tuple[ServerEndpoint, ...] = tuple(
@@ -244,6 +250,19 @@ SERVER_ENDPOINTS: tuple[ServerEndpoint, ...] = tuple(
             ("iad", _R_IAD),
         ),
     )
+    + _build_game_endpoints(
+        "dbd",
+        "Dead by Daylight",
+        (
+            ("fra", _R_FRA),
+            ("lon", _R_LON),
+            ("dub", _R_DUB),
+            ("iad", _R_IAD),
+            ("pdx", _R_PDX),
+            ("tok", _R_TOK),
+            ("sgp", _R_SGP),
+        ),
+    )
 )
 
 
@@ -398,13 +417,20 @@ BOOSTABLE_APPS: tuple[dict[str, Any], ...] = (
     {"exe": "brave.exe", "name": "Brave Browser", "category": "Браузеры", "default_selected": True},
     {"exe": "firefox.exe", "name": "Mozilla Firefox", "category": "Браузеры", "default_selected": True},
     {"exe": "browser.exe", "name": "Яндекс Браузер", "category": "Браузеры", "default_selected": True},
+    {"exe": "vivaldi.exe", "name": "Vivaldi Browser", "category": "Браузеры", "default_selected": True},
     {"exe": "epicgameslauncher.exe", "name": "Epic Games Launcher", "category": "Лаунчеры", "default_selected": True},
     {"exe": "eadesktop.exe", "name": "EA App", "category": "Лаунчеры", "default_selected": True},
     {"exe": "battle.net.exe", "name": "Battle.net", "category": "Лаунчеры", "default_selected": True},
     {"exe": "ubisoftconnect.exe", "name": "Ubisoft Connect", "category": "Лаунчеры", "default_selected": True},
+    {"exe": "riotclientservices.exe", "name": "Riot Client", "category": "Лаунчеры", "default_selected": False},
     {"exe": "onedrive.exe", "name": "Microsoft OneDrive", "category": "Фоновые", "default_selected": True},
     {"exe": "ms-teams.exe", "name": "Microsoft Teams", "category": "Фоновые", "default_selected": True},
     {"exe": "teams.exe", "name": "Teams Classic", "category": "Фоновые", "default_selected": True},
+    {"exe": "overwolf.exe", "name": "Overwolf", "category": "Фоновые", "default_selected": False},
+    {"exe": "wallpaper32.exe", "name": "Wallpaper Engine (32-bit)", "category": "Фоновые", "default_selected": False},
+    {"exe": "wallpaper64.exe", "name": "Wallpaper Engine (64-bit)", "category": "Фоновые", "default_selected": False},
+    {"exe": "medal.exe", "name": "Medal.tv", "category": "Медиа", "default_selected": False},
+    {"exe": "obs64.exe", "name": "OBS Studio", "category": "Медиа", "default_selected": False},
     {"exe": "spotify.exe", "name": "Spotify", "category": "Медиа", "default_selected": False},
     {"exe": "telegram.exe", "name": "Telegram Desktop", "category": "Связь", "default_selected": False},
     {"exe": "discord.exe", "name": "Discord", "category": "Связь", "default_selected": False},
@@ -474,6 +500,8 @@ def _get_win32_boost_libs() -> tuple[Any, Any]:
             wintypes.DWORD,
         ]
         ps.GetProcessMemoryInfo.restype = wintypes.BOOL
+        ps.EmptyWorkingSet.argtypes = [wintypes.HANDLE]
+        ps.EmptyWorkingSet.restype = wintypes.BOOL
         _WIN32_BOOST_LIBS = (k32, ps)
     return _WIN32_BOOST_LIBS
 
@@ -570,13 +598,20 @@ def list_boostable_processes(
     }
 
 
+_SAFE_EXE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,80}\.exe$", re.IGNORECASE)
+_UNSAFE_IFACE_CHARS = frozenset("\x00\r\n\"'`|;&<>")
+
+
 def _default_kill_exe(exe_name: str) -> bool:
     if sys.platform != "win32":  # pragma: no cover
         return False
+    clean_exe = str(exe_name or "").strip()
+    if not _SAFE_EXE_NAME_RE.match(clean_exe):
+        raise ValueError(f"Недопустимое имя процесса: '{clean_exe}'.")
     taskkill = resolve_system_binary("taskkill.exe")
     creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     res = subprocess.run(
-        [taskkill, "/IM", exe_name, "/F", "/T"],
+        [taskkill, "/IM", clean_exe, "/F", "/T"],
         capture_output=True,
         timeout=8,
         creationflags=creation_flags,
@@ -598,15 +633,70 @@ def _default_flush_dns() -> bool:
     return res.returncode == 0
 
 
+def _default_trim_ram() -> dict[str, Any]:
+    """Safely trim working sets of accessible user processes via Win32 EmptyWorkingSet."""
+    if sys.platform != "win32":  # pragma: no cover
+        return {"trimmed_processes": 0, "freed_ram_mb": 0.0}
+
+    PROCESS_SET_QUOTA = 0x0100
+    my_pid = os.getpid()
+    kernel32, psapi = _get_win32_boost_libs()
+    snap = kernel32.CreateToolhelp32Snapshot(_TH32CS_SNAPPROCESS, 0)
+    if not snap or snap == _INVALID_HANDLE_VALUE:
+        return {"trimmed_processes": 0, "freed_ram_mb": 0.0}
+
+    trimmed = 0
+    freed_bytes = 0
+    try:
+        entry = _PROCESSENTRY32W()
+        entry.dwSize = ctypes.sizeof(_PROCESSENTRY32W)
+        if kernel32.Process32FirstW(snap, ctypes.byref(entry)):
+            while True:
+                pid = int(entry.th32ProcessID)
+                if pid > 4 and pid != my_pid:
+                    hproc = kernel32.OpenProcess(
+                        _PROCESS_QUERY_LIMITED_INFORMATION | _PROCESS_VM_READ | PROCESS_SET_QUOTA,
+                        False,
+                        pid,
+                    )
+                    if hproc:
+                        try:
+                            before = _PROCESS_MEMORY_COUNTERS()
+                            before.cb = ctypes.sizeof(_PROCESS_MEMORY_COUNTERS)
+                            has_before = bool(psapi.GetProcessMemoryInfo(hproc, ctypes.byref(before), before.cb))
+                            if psapi.EmptyWorkingSet(hproc):
+                                trimmed += 1
+                                if has_before:
+                                    after = _PROCESS_MEMORY_COUNTERS()
+                                    after.cb = ctypes.sizeof(_PROCESS_MEMORY_COUNTERS)
+                                    if psapi.GetProcessMemoryInfo(hproc, ctypes.byref(after), after.cb):
+                                        delta = int(before.WorkingSetSize) - int(after.WorkingSetSize)
+                                        if delta > 0:
+                                            freed_bytes += delta
+                        finally:
+                            kernel32.CloseHandle(hproc)
+                if not kernel32.Process32NextW(snap, ctypes.byref(entry)):
+                    break
+    finally:
+        kernel32.CloseHandle(snap)
+
+    return {
+        "trimmed_processes": trimmed,
+        "freed_ram_mb": round(freed_bytes / (1024 * 1024), 1),
+    }
+
+
 def run_game_boost(
     exe_names: list[str],
     *,
     flush_dns: bool = False,
+    trim_ram: bool = False,
     snapshot_fn: Callable[[], dict[str, dict[str, Any]]] | None = None,
     kill_fn: Callable[[str], bool] | None = None,
     dns_fn: Callable[[], bool] | None = None,
+    trim_fn: Callable[[], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Safely terminate ONLY user-selected allowlisted background apps and optionally flush DNS."""
+    """Safely terminate ONLY user-selected allowlisted background apps, optionally trim RAM and flush DNS."""
     if not isinstance(exe_names, list):
         raise ValueError("Список процессов должен быть массивом.")
 
@@ -649,6 +739,17 @@ def run_game_boost(
         else:
             errors.append(f"Не удалось закрыть {BOOSTABLE_BY_EXE[exe]['name']} ({exe})")
 
+    ram_trimmed_mb = 0.0
+    ram_trimmed_processes = 0
+    if trim_ram:
+        try:
+            trim_res = (trim_fn or _default_trim_ram)() or {}
+            ram_trimmed_mb = round(float(trim_res.get("freed_ram_mb", 0.0)), 1)
+            ram_trimmed_processes = int(trim_res.get("trimmed_processes", 0))
+            freed_ram_mb += ram_trimmed_mb
+        except Exception:
+            pass
+
     dns_flushed = False
     if flush_dns:
         try:
@@ -662,7 +763,304 @@ def run_game_boost(
         "closed_count": len(closed_apps),
         "closed_processes": closed_processes,
         "freed_ram_mb": round(freed_ram_mb, 1),
+        "ram_trimmed_mb": ram_trimmed_mb,
+        "ram_trimmed_processes": ram_trimmed_processes,
         "dns_flushed": dns_flushed,
         "errors": errors,
         "remaining": after_scan,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Gaming DNS Benchmark & Safe 1-Click DNS Switcher
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class DnsProvider:
+    id: str
+    name: str
+    primary: str
+    secondary: str
+    badge: str
+    description: str
+
+
+DNS_PROVIDERS: tuple[DnsProvider, ...] = (
+    DnsProvider(
+        id="cloudflare",
+        name="Cloudflare DNS",
+        primary="1.1.1.1",
+        secondary="1.0.0.1",
+        badge="Игровой стандарт",
+        description="Минимальная задержка резолва и стабильная маршрутизация по всему миру.",
+    ),
+    DnsProvider(
+        id="google",
+        name="Google Public DNS",
+        primary="8.8.8.8",
+        secondary="8.8.4.4",
+        badge="Надёжный",
+        description="Высокая стабильность, глобальный Anycast и отличная совместимость с игровыми CDN.",
+    ),
+    DnsProvider(
+        id="quad9",
+        name="Quad9 Security",
+        primary="9.9.9.9",
+        secondary="149.112.112.112",
+        badge="Защита",
+        description="Быстрый DNS с блокировкой фишинговых и вредоносных доменов.",
+    ),
+    DnsProvider(
+        id="adguard",
+        name="AdGuard DNS",
+        primary="94.140.14.14",
+        secondary="94.140.15.15",
+        badge="Без рекламы",
+        description="Отсекает рекламные и трекинговые домены прямо на уровне DNS.",
+    ),
+    DnsProvider(
+        id="opendns",
+        name="Cisco OpenDNS",
+        primary="208.67.222.222",
+        secondary="208.67.220.220",
+        badge="Стабильный",
+        description="Проверенный DNS с широкой сетью узлов в Европе и США.",
+    ),
+    DnsProvider(
+        id="yandex",
+        name="Яндекс DNS",
+        primary="77.88.8.8",
+        secondary="77.88.8.1",
+        badge="СНГ / РФ",
+        description="Низкий отклик в России и СНГ для быстрого резолва локальных и европейских узлов.",
+    ),
+)
+
+DNS_BY_ID: dict[str, DnsProvider] = {p.id: p for p in DNS_PROVIDERS}
+
+
+def _build_dns_query_packet(domain: str = "cloudflare.com") -> tuple[int, bytes]:
+    txid = random.randint(1, 0xFFFF)
+    header = struct.pack("!HHHHHH", txid, 0x0100, 1, 0, 0, 0)
+    qname = b"".join(bytes([len(part)]) + part.encode("ascii") for part in domain.split(".")) + b"\x00"
+    question = qname + struct.pack("!HH", 1, 1)  # Type A, Class IN
+    return txid, header + question
+
+
+def _probe_dns_udp(ip: str, timeout: float = 1.5) -> float | None:
+    """Measure real UDP port 53 DNS query round-trip time in milliseconds."""
+    txid, packet = _build_dns_query_packet("cloudflare.com")
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.settimeout(timeout)
+        t0 = time.perf_counter()
+        sock.sendto(packet, (ip, 53))
+        data, _ = sock.recvfrom(512)
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        if len(data) < 12:
+            return None
+        resp_txid = struct.unpack("!H", data[:2])[0]
+        if resp_txid != txid:
+            return None
+        return elapsed_ms
+    except OSError:
+        return None
+    finally:
+        sock.close()
+
+
+def _detect_active_dns_adapter() -> dict[str, Any]:
+    """Return active default-route Windows network interface alias and current IPv4 DNS servers."""
+    if sys.platform != "win32":  # pragma: no cover
+        return {"interface": "", "current_dns": [], "active_provider_id": None}
+    ps = resolve_system_binary("powershell.exe")
+    creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    script = (
+        "$r = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue "
+        "| Sort-Object RouteMetric, InterfaceMetric | Select-Object -First 1; "
+        "if ($r) { "
+        "$ifAlias = (Get-NetIPInterface -InterfaceIndex $r.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 1).InterfaceAlias; "
+        "$dns = (Get-DnsClientServerAddress -InterfaceIndex $r.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).ServerAddresses; "
+        "@{ interface = $ifAlias; current_dns = @($dns) } | ConvertTo-Json -Compress "
+        "} else { '{}' }"
+    )
+    try:
+        res = subprocess.run(
+            [ps, "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True,
+            timeout=6,
+            creationflags=creation_flags,
+        )
+        raw = (res.stdout or b"").decode("utf-8", errors="replace").strip()
+        data = json.loads(raw) if raw.startswith("{") else {}
+        iface = str(data.get("interface") or "").strip()
+        cur_dns_raw = data.get("current_dns") or []
+        if isinstance(cur_dns_raw, str):
+            cur_dns = [cur_dns_raw]
+        else:
+            cur_dns = [str(x).strip() for x in cur_dns_raw if str(x).strip()]
+        active_pid = None
+        if cur_dns:
+            first_ip = cur_dns[0]
+            for prov in DNS_PROVIDERS:
+                if prov.primary == first_ip or prov.secondary == first_ip:
+                    active_pid = prov.id
+                    break
+        return {"interface": iface, "current_dns": cur_dns, "active_provider_id": active_pid}
+    except Exception:
+        return {"interface": "", "current_dns": [], "active_provider_id": None}
+
+
+def benchmark_dns_providers(
+    *,
+    samples: int = 3,
+    probe_fn: Callable[[str, float], float | None] | None = None,
+    adapter_fn: Callable[[], dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Benchmark all curated gaming DNS providers concurrently via real UDP DNS queries."""
+    prober = probe_fn or _probe_dns_udp
+    sample_count = max(1, min(int(samples), 5))
+    adapter_info = (adapter_fn or _detect_active_dns_adapter)()
+
+    def _measure(prov: DnsProvider) -> dict[str, Any]:
+        times: list[float] = []
+        for _ in range(sample_count):
+            ms = prober(prov.primary, 1.5)
+            if ms is not None:
+                times.append(ms)
+        if not times:
+            return {
+                "id": prov.id,
+                "name": prov.name,
+                "primary": prov.primary,
+                "secondary": prov.secondary,
+                "badge": prov.badge,
+                "description": prov.description,
+                "avg_ms": None,
+                "min_ms": None,
+                "status": "unreachable",
+                "status_label": "Недоступен",
+                "active": adapter_info.get("active_provider_id") == prov.id,
+            }
+        sorted_t = sorted(times)
+        mid = len(sorted_t) // 2
+        med = sorted_t[mid] if len(sorted_t) % 2 == 1 else (sorted_t[mid - 1] + sorted_t[mid]) / 2.0
+        med_ms = round(float(med), 1)
+        min_ms = round(float(sorted_t[0]), 1)
+        if med_ms <= 20:
+            status, label = "excellent", "Отлично"
+        elif med_ms <= 45:
+            status, label = "good", "Хорошо"
+        elif med_ms <= 85:
+            status, label = "fair", "Средне"
+        else:
+            status, label = "poor", "Медленно"
+        return {
+            "id": prov.id,
+            "name": prov.name,
+            "primary": prov.primary,
+            "secondary": prov.secondary,
+            "badge": prov.badge,
+            "description": prov.description,
+            "avg_ms": med_ms,
+            "min_ms": min_ms,
+            "status": status,
+            "status_label": label,
+            "active": adapter_info.get("active_provider_id") == prov.id,
+        }
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(DNS_PROVIDERS)) as pool:
+        results = list(pool.map(_measure, DNS_PROVIDERS))
+
+    results.sort(key=lambda r: (r["avg_ms"] is None, r["avg_ms"] if r["avg_ms"] is not None else 99999.0))
+    best = next((r for r in results if r["avg_ms"] is not None), None)
+    return {
+        "interface": adapter_info.get("interface", ""),
+        "current_dns": adapter_info.get("current_dns", []),
+        "active_provider_id": adapter_info.get("active_provider_id"),
+        "best_provider": best,
+        "providers": results,
+    }
+
+
+def apply_dns_provider(
+    provider_id: str,
+    *,
+    is_admin: bool,
+    adapter_fn: Callable[[], dict[str, Any]] | None = None,
+    runner_fn: Callable[[list[str]], int] | None = None,
+    dns_flush_fn: Callable[[], bool] | None = None,
+) -> dict[str, Any]:
+    """Safely apply a curated DNS provider (or reset to 'dhcp') on the active Windows adapter."""
+    if not is_admin:
+        raise PermissionError("Смена DNS требует прав администратора. Нажмите «Запустить от администратора».")
+
+    pid = str(provider_id or "").strip().lower()
+    if pid != "dhcp" and pid not in DNS_BY_ID:
+        raise ValueError(f"Неизвестный DNS-провайдер: '{pid}'.")
+
+    adapter_info = (adapter_fn or _detect_active_dns_adapter)()
+    iface = str(adapter_info.get("interface") or "").strip()
+    if not iface:
+        raise RuntimeError("Не удалось определить активный сетевой адаптер Windows.")
+    if len(iface) > 128 or any(ch in _UNSAFE_IFACE_CHARS or ord(ch) < 32 for ch in iface):
+        raise ValueError("Недопустимые символы в имени сетевого адаптера Windows.")
+
+    def _run_cmd(args: list[str]) -> int:
+        creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        res = subprocess.run(args, capture_output=True, timeout=12, creationflags=creation_flags)
+        return int(res.returncode)
+
+    run = runner_fn or _run_cmd
+    netsh = resolve_system_binary("netsh.exe") if runner_fn is None else "netsh"
+
+    if pid == "dhcp":
+        rc = run([netsh, "interface", "ip", "set", "dns", f"name={iface}", "source=dhcp"])
+        if rc != 0:
+            raise RuntimeError(f"Не удалось вернуть автоматический DNS (DHCP) для «{iface}».")
+        (dns_flush_fn or _default_flush_dns)()
+        return {
+            "provider_id": "dhcp",
+            "interface": iface,
+            "current_dns": [],
+            "message": f"DNS для «{iface}» возвращён в автоматический режим (DHCP).",
+        }
+
+    prov = DNS_BY_ID[pid]
+    rc1 = run(
+        [
+            netsh,
+            "interface",
+            "ip",
+            "set",
+            "dns",
+            f"name={iface}",
+            "source=static",
+            f"address={prov.primary}",
+            "validate=no",
+        ]
+    )
+    if rc1 != 0:
+        raise RuntimeError(f"Не удалось применить DNS {prov.name} ({prov.primary}) для «{iface}».")
+
+    run(
+        [
+            netsh,
+            "interface",
+            "ip",
+            "add",
+            "dns",
+            f"name={iface}",
+            f"address={prov.secondary}",
+            "index=2",
+            "validate=no",
+        ]
+    )
+    (dns_flush_fn or _default_flush_dns)()
+    return {
+        "provider_id": prov.id,
+        "interface": iface,
+        "current_dns": [prov.primary, prov.secondary],
+        "message": f"Установлен {prov.name} ({prov.primary} / {prov.secondary}) для «{iface}».",
     }

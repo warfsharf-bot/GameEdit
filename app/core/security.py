@@ -2,24 +2,19 @@
 - Atomic crash-safe file writes with optional current-user-only Windows NTFS ACLs
 - Path traversal & filename sanitization
 - Absolute System32 binary resolution (prevents PATH hijacking / CWD binary planting)
-- Sealed bundled OAuth credential codec (avoids plaintext secrets in dist/_internal)
 """
 
 from __future__ import annotations
 
-import hashlib
-import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
-import zlib
 from pathlib import Path
-from typing import Any
 
 # Safe text extensions for exports and user-picked game config files
-ALLOWED_EXPORT_EXTENSIONS = frozenset({".cfg", ".txt", ".json", ".ini", ".cst"})
+ALLOWED_EXPORT_EXTENSIONS = frozenset({".cfg", ".txt", ".json", ".ini", ".cst", ".gameedit"})
 ALLOWED_CONFIG_EXTENSIONS = frozenset({".cfg", ".txt", ".ini", ".cst", ".vdf", ".vcfg", ".json"})
 
 # Forbidden system directories for game config optimizer custom_file writes
@@ -81,49 +76,7 @@ def _has_symlink_component(path: Path) -> bool:
 MAX_EXPORT_BYTES = 2 * 1024 * 1024  # 2 MB
 MAX_IMPORT_BYTES = 1 * 1024 * 1024  # 1 MB
 MAX_CONFIG_FILE_BYTES = 5 * 1024 * 1024  # 5 MB
-
-# Application-derived key material for sealing bundled OAuth payload (defense-in-depth
-# against casual inspection / automated secret scrapers scanning dist/ folders)
-_SEAL_MAGIC = b"GEOA1"
-_SEAL_PEPPER = b"GameEdit::EsportsSuite::OAuthSeal::v1::GScope"
-
-
-def _keystream(salt: bytes, length: int) -> bytes:
-    out = bytearray()
-    counter = 0
-    while len(out) < length:
-        block = hashlib.sha256(_SEAL_PEPPER + salt + counter.to_bytes(4, "big")).digest()
-        out.extend(block)
-        counter += 1
-    return bytes(out[:length])
-
-
-def seal_oauth_payload(client_id: str, client_secret: str) -> bytes:
-    """Compress and mask OAuth client credentials into a compact binary blob."""
-    raw = json.dumps(
-        {"client_id": client_id.strip(), "client_secret": client_secret.strip()},
-        separators=(",", ":"),
-    ).encode("utf-8")
-    compressed = zlib.compress(raw, level=9)
-    salt = os.urandom(16)
-    stream = _keystream(salt, len(compressed))
-    masked = bytes(a ^ b for a, b in zip(compressed, stream))
-    return _SEAL_MAGIC + salt + masked
-
-
-def unseal_oauth_payload(blob: bytes) -> tuple[str, str]:
-    """Decode a sealed bundled OAuth payload back into (client_id, client_secret)."""
-    if not blob.startswith(_SEAL_MAGIC) or len(blob) <= len(_SEAL_MAGIC) + 16:
-        raise ValueError("Некорректный формат защищённого файла OAuth.")
-    salt = blob[len(_SEAL_MAGIC) : len(_SEAL_MAGIC) + 16]
-    masked = blob[len(_SEAL_MAGIC) + 16 :]
-    stream = _keystream(salt, len(masked))
-    compressed = bytes(a ^ b for a, b in zip(masked, stream))
-    raw = zlib.decompress(compressed)
-    data = json.loads(raw.decode("utf-8"))
-    if not isinstance(data, dict):
-        raise ValueError("Повреждённые данные OAuth.")
-    return str(data.get("client_id") or "").strip(), str(data.get("client_secret") or "").strip()
+MAX_BENCHMARK_LOG_BYTES = 10 * 1024 * 1024  # 10 MB
 
 
 def resolve_system_binary(name: str) -> str:
@@ -155,9 +108,9 @@ def restrict_file_to_current_user(path: Path) -> None:
         return
     if sys.platform == "win32":
         try:
-            from app.core.tweaks_engine import is_low_integrity_process
+            from app.core.tweaks_engine import get_process_integrity_level
 
-            if is_low_integrity_process():
+            if get_process_integrity_level() in ("low", "untrusted"):
                 _SECURED_PATHS.add(key)
                 return
             username = os.environ.get("USERNAME", "").strip()

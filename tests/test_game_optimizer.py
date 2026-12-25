@@ -101,23 +101,10 @@ def test_apply_backup_and_restore_roundtrip(tmp_path: Path) -> None:
     ).encode("utf-8")
     fake_ini.write_bytes(original_bytes)
 
-    from app.core import ed25519
-    from app.core.licensing import LicenseManager, issue_license_key
-
-    seed, pub = ed25519.generate_keypair()
-    lic = LicenseManager(data_dir=tmp_path / "store", public_key_hex=pub.hex())
     optimizer = GameAutoOptimizer(backup_root=tmp_path / "backups")
-    bridge = AppBridge(store=LocalStore(data_dir=tmp_path / "store"), game_optimizer=optimizer, licensing=lic)
+    bridge = AppBridge(store=LocalStore(data_dir=tmp_path / "store"), game_optimizer=optimizer)
 
-    # Blocked on Free tier
-    blocked = bridge.auto_optimize_game({"game_id": "fortnite", "custom_file": str(fake_ini)})
-    assert blocked["ok"] is False
-    assert blocked["code"] == "PRO_REQUIRED"
-
-    # Activate PRO key -> auto-optimization succeeds
-    act = bridge.activate_license({"key": issue_license_key(seed, plan="pro_lifetime")})
-    assert act["ok"] is True
-
+    # Game Auto-Optimization is completely free (no PRO activation required)
     res = bridge.auto_optimize_game({"game_id": "fortnite", "custom_file": str(fake_ini)})
     assert res["ok"] is True
     assert res["data"]["applied_settings"] >= 10
@@ -166,8 +153,8 @@ def test_new_formats_rust_tarkov_minecraft_and_all_14_games_4_tiers(tmp_path: Pa
     assert "mouseSensitivity:0.45" in mc_out
     assert "rawMouseInput:true" in mc_out
 
-    # Verify all 14 games × 4 tiers apply & restore cleanly
-    assert len(GAME_OPT_SPECS) == 14
+    # Verify all 15 games × 4 tiers apply & restore cleanly
+    assert len(GAME_OPT_SPECS) == 15
     optimizer = GameAutoOptimizer(backup_root=tmp_path / "backups")
     for game_id in GAME_OPT_SPECS:
         st = optimizer.get_status(game_id)

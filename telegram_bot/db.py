@@ -76,6 +76,56 @@ class BotDatabase:
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS ad_requests (
+                    request_id TEXT PRIMARY KEY,
+                    telegram_id INTEGER NOT NULL,
+                    username TEXT NOT NULL DEFAULT '',
+                    first_name TEXT NOT NULL DEFAULT '',
+                    project TEXT NOT NULL DEFAULT '',
+                    details TEXT NOT NULL DEFAULT '',
+                    contact TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'new',
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_ad_requests_created ON ad_requests(created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS support_tickets (
+                    ticket_id TEXT PRIMARY KEY,
+                    telegram_id INTEGER NOT NULL,
+                    username TEXT NOT NULL DEFAULT '',
+                    first_name TEXT NOT NULL DEFAULT '',
+                    category TEXT NOT NULL DEFAULT '',
+                    message TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'open',
+                    admin_reply TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_support_tickets_status ON support_tickets(status, created_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_support_tickets_tg ON support_tickets(telegram_id, created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS promo_codes (
+                    code TEXT PRIMARY KEY,
+                    discount_percent INTEGER NOT NULL,
+                    max_uses INTEGER NOT NULL DEFAULT 0,
+                    uses_count INTEGER NOT NULL DEFAULT 0,
+                    plan_id TEXT NOT NULL DEFAULT '',
+                    active INTEGER NOT NULL DEFAULT 1,
+                    expires_at TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS promo_redemptions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    code TEXT NOT NULL,
+                    telegram_id INTEGER NOT NULL,
+                    order_id TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(code, order_id)
+                );
                 """
             )
             self._conn.commit()
@@ -85,6 +135,8 @@ class BotDatabase:
             order_cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(orders)").fetchall()}
             if "payment_method" not in order_cols:
                 self._conn.execute("ALTER TABLE orders ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'yookassa'")
+            if "promo_code" not in order_cols:
+                self._conn.execute("ALTER TABLE orders ADD COLUMN promo_code TEXT NOT NULL DEFAULT ''")
             self._conn.commit()
 
     # --- Update Offset ---
@@ -106,6 +158,335 @@ class BotDatabase:
                 (str(int(update_id)),),
             )
             self._conn.commit()
+
+    def get_kv(self, key: str, default: str = "") -> str:
+        with self._lock:
+            row = self._conn.execute("SELECT value FROM kv_state WHERE key = ?", (key,)).fetchone()
+            return str(row["value"]) if row else default
+
+    def set_kv(self, key: str, value: str) -> None:
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO kv_state(key, value) VALUES (?, ?)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value
+                """,
+                (key, value),
+            )
+            self._conn.commit()
+
+    def delete_kv(self, key: str) -> None:
+        with self._lock:
+            self._conn.execute("DELETE FROM kv_state WHERE key = ?", (key,))
+            self._conn.commit()
+
+    # --- Ad Requests ---
+
+    def create_ad_request(
+        self,
+        *,
+        telegram_id: int,
+        username: str = "",
+        first_name: str = "",
+        project: str,
+        details: str,
+        contact: str,
+    ) -> dict[str, Any]:
+        now = _utc_now()
+        stamp = datetime.now(timezone.utc).strftime("%y%m%d%H%M%S")
+        request_id = f"AD-{stamp}-{secrets.token_hex(2).upper()}"
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO ad_requests(
+                    request_id, telegram_id, username, first_name,
+                    project, details, contact, status, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 'new', ?)
+                """,
+                (
+                    request_id,
+                    telegram_id,
+                    username or "",
+                    first_name or "",
+                    project.strip(),
+                    details.strip(),
+                    contact.strip(),
+                    now,
+                ),
+            )
+            self._conn.commit()
+            return dict(
+                self._conn.execute(
+                    "SELECT * FROM ad_requests WHERE request_id = ?", (request_id,)
+                ).fetchone()
+            )
+
+    def list_recent_ad_requests(self, limit: int = 10) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT * FROM ad_requests
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_ad_request(self, request_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM ad_requests WHERE request_id = ?",
+                (request_id,),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def update_ad_request_status(self, request_id: str, status: str) -> dict[str, Any] | None:
+        with self._lock:
+            self._conn.execute(
+                "UPDATE ad_requests SET status = ? WHERE request_id = ?",
+                (status, request_id),
+            )
+            self._conn.commit()
+            return self.get_ad_request(request_id)
+
+    # --- Support Tickets ---
+
+    def create_support_ticket(
+        self,
+        *,
+        telegram_id: int,
+        username: str = "",
+        first_name: str = "",
+        category: str,
+        message: str,
+    ) -> dict[str, Any]:
+        now = _utc_now()
+        stamp = datetime.now(timezone.utc).strftime("%y%m%d%H%M%S")
+        ticket_id = f"SUP-{stamp}-{secrets.token_hex(2).upper()}"
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO support_tickets(
+                    ticket_id, telegram_id, username, first_name,
+                    category, message, status, admin_reply, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, 'open', '', ?, ?)
+                """,
+                (
+                    ticket_id,
+                    int(telegram_id),
+                    username or "",
+                    first_name or "",
+                    category.strip(),
+                    message.strip(),
+                    now,
+                    now,
+                ),
+            )
+            self._conn.commit()
+            return dict(
+                self._conn.execute(
+                    "SELECT * FROM support_tickets WHERE ticket_id = ?", (ticket_id,)
+                ).fetchone()
+            )
+
+    def get_support_ticket(self, ticket_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM support_tickets WHERE ticket_id = ?",
+                (ticket_id,),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def list_support_tickets(
+        self,
+        *,
+        status: str | None = None,
+        limit: int = 10,
+    ) -> list[dict[str, Any]]:
+        with self._lock:
+            if status:
+                rows = self._conn.execute(
+                    """
+                    SELECT * FROM support_tickets
+                    WHERE status = ?
+                    ORDER BY created_at DESC
+                    LIMIT ?
+                    """,
+                    (status, limit),
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    """
+                    SELECT * FROM support_tickets
+                    ORDER BY CASE WHEN status = 'open' THEN 0 ELSE 1 END, created_at DESC
+                    LIMIT ?
+                    """,
+                    (limit,),
+                ).fetchall()
+            return [dict(r) for r in rows]
+
+    def reply_support_ticket(self, ticket_id: str, reply_text: str) -> dict[str, Any] | None:
+        now = _utc_now()
+        with self._lock:
+            self._conn.execute(
+                """
+                UPDATE support_tickets
+                SET status = 'answered', admin_reply = ?, updated_at = ?
+                WHERE ticket_id = ?
+                """,
+                (reply_text.strip(), now, ticket_id),
+            )
+            self._conn.commit()
+            return self.get_support_ticket(ticket_id)
+
+    def close_support_ticket(self, ticket_id: str) -> dict[str, Any] | None:
+        now = _utc_now()
+        with self._lock:
+            self._conn.execute(
+                "UPDATE support_tickets SET status = 'closed', updated_at = ? WHERE ticket_id = ?",
+                (now, ticket_id),
+            )
+            self._conn.commit()
+            return self.get_support_ticket(ticket_id)
+
+    # --- Promo Codes ---
+
+    def create_promo_code(
+        self,
+        *,
+        code: str,
+        discount_percent: int,
+        max_uses: int = 0,
+        plan_id: str = "",
+        expires_at: str = "",
+    ) -> dict[str, Any]:
+        clean = str(code or "").strip().upper()
+        if not clean or len(clean) > 32:
+            raise ValueError("Промокод должен содержать от 1 до 32 символов.")
+        pct = int(discount_percent)
+        if pct < 1 or pct > 95:
+            raise ValueError("Скидка должна быть от 1% до 95%.")
+        limit_uses = max(0, int(max_uses))
+        now = _utc_now()
+        with self._lock:
+            self._conn.execute(
+                """
+                INSERT INTO promo_codes(
+                    code, discount_percent, max_uses, uses_count, plan_id, active, expires_at, created_at
+                ) VALUES (?, ?, ?, 0, ?, 1, ?, ?)
+                ON CONFLICT(code) DO UPDATE SET
+                    discount_percent = excluded.discount_percent,
+                    max_uses = excluded.max_uses,
+                    plan_id = excluded.plan_id,
+                    active = 1,
+                    expires_at = excluded.expires_at
+                """,
+                (clean, pct, limit_uses, plan_id.strip(), expires_at.strip(), now),
+            )
+            self._conn.commit()
+            return dict(
+                self._conn.execute("SELECT * FROM promo_codes WHERE code = ?", (clean,)).fetchone()
+            )
+
+    def get_promo_code(self, code: str) -> dict[str, Any] | None:
+        clean = str(code or "").strip().upper()
+        if not clean:
+            return None
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM promo_codes WHERE code = ?", (clean,)).fetchone()
+            return dict(row) if row else None
+
+    def list_promo_codes(self, limit: int = 20) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT * FROM promo_codes
+                ORDER BY active DESC, created_at DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def toggle_promo_code(self, code: str) -> dict[str, Any] | None:
+        clean = str(code or "").strip().upper()
+        with self._lock:
+            row = self._conn.execute("SELECT active FROM promo_codes WHERE code = ?", (clean,)).fetchone()
+            if row is None:
+                return None
+            new_state = 0 if int(row["active"]) else 1
+            self._conn.execute("UPDATE promo_codes SET active = ? WHERE code = ?", (new_state, clean))
+            self._conn.commit()
+            return self.get_promo_code(clean)
+
+    def delete_promo_code(self, code: str) -> bool:
+        clean = str(code or "").strip().upper()
+        with self._lock:
+            cur = self._conn.execute("DELETE FROM promo_codes WHERE code = ?", (clean,))
+            self._conn.commit()
+            return int(cur.rowcount or 0) > 0
+
+    def validate_promo_code(
+        self,
+        code: str,
+        *,
+        plan_id: str,
+        telegram_id: int,
+    ) -> tuple[dict[str, Any] | None, str]:
+        clean = str(code or "").strip().upper()
+        if not clean:
+            return None, "Введите код промокода."
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM promo_codes WHERE code = ?", (clean,)).fetchone()
+            if row is None:
+                return None, "Промокод не найден."
+            promo = dict(row)
+            if not int(promo["active"]):
+                return None, "Этот промокод отключён."
+            if promo["expires_at"] and _utc_now() > str(promo["expires_at"]):
+                return None, "Срок действия промокода истёк."
+            if int(promo["max_uses"]) > 0 and int(promo["uses_count"]) >= int(promo["max_uses"]):
+                return None, "Лимит активаций этого промокода исчерпан."
+            if promo["plan_id"] and promo["plan_id"] != plan_id:
+                return None, "Этот промокод действует на другой тариф."
+            used = self._conn.execute(
+                "SELECT 1 FROM promo_redemptions WHERE code = ? AND telegram_id = ? LIMIT 1",
+                (clean, int(telegram_id)),
+            ).fetchone()
+            if used is not None:
+                return None, "Вы уже использовали этот промокод ранее."
+            return promo, ""
+
+    def redeem_promo_code(self, code: str, *, telegram_id: int, order_id: str) -> bool:
+        clean = str(code or "").strip().upper()
+        if not clean:
+            return False
+        now = _utc_now()
+        with self._lock:
+            try:
+                self._conn.execute(
+                    """
+                    INSERT INTO promo_redemptions(code, telegram_id, order_id, created_at)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (clean, int(telegram_id), order_id, now),
+                )
+            except sqlite3.IntegrityError:
+                return False
+            self._conn.execute(
+                "UPDATE promo_codes SET uses_count = uses_count + 1 WHERE code = ?",
+                (clean,),
+            )
+            self._conn.commit()
+            return True
+
+    def list_all_user_ids(self) -> list[int]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT telegram_id FROM users ORDER BY created_at ASC"
+            ).fetchall()
+            return [int(r["telegram_id"]) for r in rows]
 
     # --- Users ---
 
@@ -221,6 +602,7 @@ class BotDatabase:
         license_key: str = "",
         telegram_payment_charge_id: str = "",
         provider_payment_charge_id: str = "",
+        promo_code: str = "",
     ) -> dict[str, Any]:
         now = _utc_now()
         order_id = f"GE-{datetime.now(timezone.utc).strftime('%y%m%d%H%M%S')}-{secrets.token_hex(3).upper()}"
@@ -231,9 +613,10 @@ class BotDatabase:
                 INSERT INTO orders(
                     order_id, telegram_id, username, plan_id, plan_name, days,
                     amount_kopeks, currency, payment_method, email, status, license_key,
-                    telegram_payment_charge_id, provider_payment_charge_id, created_at, paid_at
+                    telegram_payment_charge_id, provider_payment_charge_id, created_at, paid_at,
+                    promo_code
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     order_id,
@@ -252,6 +635,7 @@ class BotDatabase:
                     provider_payment_charge_id,
                     now,
                     paid_at,
+                    str(promo_code or "").strip().upper(),
                 ),
             )
             self._conn.commit()
@@ -304,7 +688,7 @@ class BotDatabase:
             row = self._conn.execute("SELECT * FROM orders WHERE order_id = ?", (order_id,)).fetchone()
             if row is None:
                 raise KeyError(f"Order not found: {order_id}")
-            if row["status"] == "paid" and row["license_key"]:
+            if row["status"] == "paid":
                 return dict(row), False
             now = _utc_now()
             self._conn.execute(
@@ -420,7 +804,7 @@ class BotDatabase:
             ).fetchone()
             if row is None:
                 raise KeyError(f"Order not found: {order_id}")
-            if row["status"] == "paid" and row["license_key"]:
+            if row["status"] == "paid":
                 return dict(row), False
 
             now = _utc_now()
@@ -531,10 +915,26 @@ class BotDatabase:
                 GROUP BY plan_id
                 """
             ).fetchall()
+            ad_requests_count = int(
+                self._conn.execute("SELECT COUNT(*) FROM ad_requests").fetchone()[0]
+            )
+            new_ads_count = int(
+                self._conn.execute("SELECT COUNT(*) FROM ad_requests WHERE status = 'new'").fetchone()[0]
+            )
+            open_tickets_count = int(
+                self._conn.execute("SELECT COUNT(*) FROM support_tickets WHERE status = 'open'").fetchone()[0]
+            )
+            active_promos_count = int(
+                self._conn.execute("SELECT COUNT(*) FROM promo_codes WHERE active = 1").fetchone()[0]
+            )
             return {
                 "users_count": users_count,
                 "paid_orders": int(paid_row["cnt"]),
                 "pending_approvals": pending_sbp,
+                "ad_requests_count": ad_requests_count,
+                "new_ads_count": new_ads_count,
+                "open_tickets_count": open_tickets_count,
+                "active_promos_count": active_promos_count,
                 "revenue_rub": int(paid_row["total_kopeks"]) // 100,
                 "revenue_stars": int(paid_row["total_stars"]),
                 "by_plan": {

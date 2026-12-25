@@ -1,7 +1,6 @@
-/** Mouse Lab (Polling Rate Hz, Double-Click Switches, Reaction Time, Real DPI) + Game Watcher module. */
+/** Mouse Lab (Polling Rate Hz, 3D Aim Mini-Test, Double-Click Switches, Reaction Time, Real DPI). */
 
 import { api } from "../bridge.js";
-import { handleProError, isPro, openProUpgradeModal, proBadgeHtml } from "../pro-ui.js";
 import { escapeHtml, renderSectionHero, showToast } from "../ui-helpers.js";
 
 const POLLING_TIERS = [125, 250, 500, 1000, 2000, 4000, 8000];
@@ -23,23 +22,22 @@ function nearestPollingTier(hz) {
 export function createMouseLabView(store) {
   return function mountMouseLab(root, { actionsEl, params, navigate }) {
     let disposed = false;
-    let activeTab = params?.tab || "polling";
+    const validTabs = new Set(["polling", "aim", "switches", "reaction", "dpi"]);
+    let activeTab = validTabs.has(params?.tab) ? params.tab : "polling";
 
     const gamesById = Object.fromEntries((store.games || []).map((g) => [g.id, g]));
 
-    actionsEl.innerHTML = `
-      <button type="button" class="btn btn-ghost btn-sm" id="btn-ml-scan-games">Проверить запущенные игры</button>
-    `;
+    actionsEl.innerHTML = "";
 
     root.innerHTML = `
       <div class="stack-lg">
         ${renderSectionHero({
           banner: "assets/banners/mouse_lab.svg",
-          eyebrow: "Hardware Diagnostics & Automation",
-          title: "Mouse Lab и Game Watcher",
+          eyebrow: "Hardware Diagnostics & Aim Lab",
+          title: "Mouse Lab",
           description:
-            "Проверьте реальную частоту опроса сенсора (Hz), износ микриков на дабл-клик, скорость реакции и реальный DPI — и настройте авто-переключение прицела при запуске игр.",
-          chips: ["Polling Rate Hz", "Double-Click Test", "3D Aim Trainer", "Game Watcher"],
+            "Проверьте реальную частоту опроса сенсора (Hz), протестируйте сенсу в полноэкранном 3D Aim Mini-Test (Raw Input), проверьте микрики на дабл-клик, скорость реакции и реальный DPI.",
+          chips: ["Polling Rate Hz", "3D Aim Trainer", "Double-Click Test", "Реакция & DPI"],
         })}
 
         <div class="subtabs" id="ml-subtabs">
@@ -48,7 +46,6 @@ export function createMouseLabView(store) {
           <button type="button" class="subtab-btn ${activeTab === "switches" ? "active" : ""}" data-ml-tab="switches">Свитчи (Дабл-клик)</button>
           <button type="button" class="subtab-btn ${activeTab === "reaction" ? "active" : ""}" data-ml-tab="reaction">Реакция (мс)</button>
           <button type="button" class="subtab-btn ${activeTab === "dpi" ? "active" : ""}" data-ml-tab="dpi">Реальный DPI</button>
-          <button type="button" class="subtab-btn ${activeTab === "watcher" ? "active" : ""}" data-ml-tab="watcher">Game Watcher ${store.gameWatcherProOnly ? proBadgeHtml() : ""}</button>
         </div>
 
         <!-- 1. POLLING RATE TESTER -->
@@ -106,6 +103,7 @@ export function createMouseLabView(store) {
                   <button type="button" class="pill-btn" data-aim-mode="flick1">Точные флики (1 цель)</button>
                   <button type="button" class="pill-btn" data-aim-mode="track">Трекинг (AD-стрейф)</button>
                 </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-aim-fullscreen" title="Открыть арену на весь экран для 1:1 совпадения обзора и сенсы с игрой">⛶ Полный экран</button>
                 <button type="button" class="btn btn-primary btn-sm" id="btn-aim-start">Старт 3D (15с)</button>
               </div>
             </div>
@@ -196,7 +194,8 @@ export function createMouseLabView(store) {
             </div>
 
             <div class="aim-arena-wrap" id="aim-arena-wrap" style="margin-top:12px">
-              <canvas id="aim-canvas" width="760" height="380"></canvas>
+              <canvas id="aim-canvas" width="960" height="540"></canvas>
+              <div class="aim-hud-chip aim-hud-chip-left hidden" id="aim-yaw-chip">Yaw: 0.0° · 0.00×360°</div>
               <div class="aim-hud-chip" id="aim-lock-chip">3D Raw Input · ESC для выхода</div>
               <div class="aim-arena-overlay" id="aim-overlay">
                 <div class="aim-overlay-title" id="aim-ov-title">Нажмите на арену, чтобы захватить мышь (3D FPS)</div>
@@ -407,101 +406,6 @@ export function createMouseLabView(store) {
             </div>
           </section>
         </div>
-
-        <!-- 5. GAME WATCHER -->
-        <div id="ml-pane-watcher" class="stack-lg ${activeTab === "watcher" ? "" : "hidden"}">
-          ${
-            store.gameWatcherProOnly && !isPro(store)
-              ? `
-              <div class="pro-lock-banner" id="gw-pro-banner">
-                <div style="display:flex;align-items:center;gap:10px">
-                  ${proBadgeHtml()}
-                  <div>
-                    <strong>Автоматизация Game Watcher доступна в GameEdit PRO</strong>
-                    <div class="card-caption">Ручная проверка процессов открыта бесплатно, а фоновое авто-переключение прицела и оверлея включается с PRO.</div>
-                  </div>
-                </div>
-                <button type="button" class="btn btn-pro btn-sm" id="btn-gw-unlock-pro">★ Открыть PRO</button>
-              </div>
-              `
-              : ""
-          }
-          <section class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Game Watcher — авто-детектор запущенных игр</h2>
-                <div class="card-caption">GameEdit отслеживает запуск игр в фоне (без нагрузки на ЦП) и автоматически включает нужный прицел и оверлей</div>
-              </div>
-              <div class="btn-row">
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-gw-scan">Проверить сейчас</button>
-                <label class="toggle-label" style="font-weight:700">
-                  <input type="checkbox" id="gw-enabled-toggle" />
-                  Включить Game Watcher
-                </label>
-              </div>
-            </div>
-
-            <div class="grid-3">
-              <div class="metric-card">
-                <div class="metric-label">Текущая активная игра</div>
-                <div class="metric-value" id="gw-active-game">Не запущена</div>
-                <div class="metric-sub" id="gw-last-scan">Проверка не выполнялась</div>
-              </div>
-              <div class="metric-card">
-                <div class="metric-label">Последнее авто-действие</div>
-                <div class="metric-value" style="font-size:14px" id="gw-last-event">Нет событий</div>
-                <div class="metric-sub" id="gw-last-event-time"></div>
-              </div>
-              <div class="metric-card">
-                <div class="field">
-                  <label class="toggle-label">
-                    <input type="checkbox" id="gw-auto-stop-overlay" />
-                    Выключать оверлей при выходе из игры
-                  </label>
-                  <label class="toggle-label" style="margin-top:6px">
-                    <input type="checkbox" id="gw-minimize-tray" ${store.preferences?.minimize_to_tray ? "checked" : ""} />
-                    Сворачивать GameEdit в системный трей
-                  </label>
-                  <label class="field-hint" style="margin-top:8px;display:flex;align-items:center;gap:8px">
-                    Интервал опроса (сек):
-                    <input id="gw-interval" class="input-box tabular" type="number" min="1.5" max="15" step="0.5" value="3" style="width:74px;padding:4px 8px" />
-                  </label>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section class="card">
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Правила автоматизации по играм</h2>
-                <div class="card-caption">Назначьте сохранённый прицел и авто-запуск оверлея прицела для каждой игры</div>
-              </div>
-            </div>
-
-            <div class="grid-4" style="align-items:end">
-              <div class="field">
-                <label class="field-label" for="gw-rule-game">Игра</label>
-                <select id="gw-rule-game" class="input-box"></select>
-              </div>
-              <div class="field">
-                <label class="field-label" for="gw-rule-crosshair">Прицел из сохранённых</label>
-                <select id="gw-rule-crosshair" class="input-box"></select>
-              </div>
-              <div class="field">
-                <label class="toggle-label" style="margin-bottom:10px">
-                  <input type="checkbox" id="gw-rule-overlay" checked />
-                  Авто-включать оверлей прицела
-                </label>
-              </div>
-              <div class="field">
-                <button type="button" class="btn btn-primary" id="btn-gw-save-rule">Сохранить правило</button>
-              </div>
-            </div>
-
-            <div id="gw-rules-list" class="stack-sm" style="margin-top:18px"></div>
-          </section>
-        </div>
       </div>
     `;
 
@@ -511,18 +415,18 @@ export function createMouseLabView(store) {
       root.querySelectorAll("#ml-subtabs .subtab-btn").forEach((b) =>
         b.classList.toggle("active", b.dataset.mlTab === tab)
       );
-      ["polling", "aim", "switches", "reaction", "dpi", "watcher"].forEach((id) => {
+      ["polling", "aim", "switches", "reaction", "dpi"].forEach((id) => {
         root.querySelector(`#ml-pane-${id}`)?.classList.toggle("hidden", id !== tab);
       });
       if (tab !== "aim" && aimRunning) {
         stopAimTest(false);
       }
+      if (tab === "aim") {
+        requestAnimationFrame(() => syncAimCanvasSize());
+      }
       if (tab !== "reaction" && rxTimer) {
         clearTimeout(rxTimer);
         rxTimer = null;
-      }
-      if (tab === "watcher") {
-        refreshWatcherUi();
       }
     }
 
@@ -679,12 +583,15 @@ export function createMouseLabView(store) {
     // =========================================================================
     // 1B. 15-SECOND 3D FPS AIM MINI-TEST (RAW POINTER LOCK + IN-GAME SENS)
     // =========================================================================
+    const aimArenaWrap = root.querySelector("#aim-arena-wrap");
     const aimCanvas = root.querySelector("#aim-canvas");
     const aimCtx = aimCanvas.getContext("2d");
     const aimOverlay = root.querySelector("#aim-overlay");
     const aimOvTitle = root.querySelector("#aim-ov-title");
     const aimOvSub = root.querySelector("#aim-ov-sub");
     const aimLockChip = root.querySelector("#aim-lock-chip");
+    const aimYawChip = root.querySelector("#aim-yaw-chip");
+    const aimFullscreenBtn = root.querySelector("#btn-aim-fullscreen");
     const aimGameSel = root.querySelector("#aim-game");
     const aimSensInput = root.querySelector("#aim-sens");
     const aimDpiInput = root.querySelector("#aim-dpi");
@@ -875,13 +782,57 @@ export function createMouseLabView(store) {
 
     // 3D FPS Camera state (degrees)
     let camYaw = 0;
+    let camYawUnwrapped = 0;
     let camPitch = 0;
     let aimDegPerCount = 0.022 * 1.25;
     let aimCm360 = 41.56;
-    let aimHfov = 106;
+    let aimHfov = 106.26;
     let aimSensSeq = 0;
     let aimBaseGameId = aimGameSel.value || "cs2";
     let aimBaseSens = parseFloat(String(aimSensInput.value || "1.25").replace(",", ".")) || 1.25;
+    let aimRawInputActive = null; // true = unadjustedMovement WM_INPUT, false = OS fallback
+    let aimLockedAt = 0;
+    let aimDpr = Math.min(2, window.devicePixelRatio || 1);
+
+    function syncAimCanvasSize() {
+      if (disposed || !aimArenaWrap) return;
+      const rect = aimArenaWrap.getBoundingClientRect();
+      if (rect.width < 120 || rect.height < 80) return;
+      aimDpr = Math.min(2, window.devicePixelRatio || 1);
+      const targetW = Math.max(640, Math.round(rect.width * aimDpr));
+      const targetH = Math.max(360, Math.round(rect.height * aimDpr));
+      if (aimCanvas.width !== targetW || aimCanvas.height !== targetH) {
+        aimCanvas.width = targetW;
+        aimCanvas.height = targetH;
+        cachedAimBgGrad = null;
+        if (!aimRunning) drawAimFrame(performance.now());
+      }
+    }
+
+    function updateAimLockChip() {
+      const locked = document.pointerLockElement === aimCanvas;
+      const isFs = document.fullscreenElement === aimArenaWrap;
+      if (locked) {
+        if (aimRawInputActive === false) {
+          aimLockChip.textContent = `⚠ OS Pointer Lock (${aimCm360.toFixed(1)} см/360° · проверьте 6/11) · ESC — выход`;
+          aimLockChip.classList.remove("is-locked");
+          aimLockChip.classList.add("is-warn");
+        } else {
+          aimLockChip.textContent = `● RAW INPUT 1:1 (${aimCm360.toFixed(1)} см/360°${isFs ? " · Fullscreen" : ""}) · ESC — выход`;
+          aimLockChip.classList.remove("is-warn");
+          aimLockChip.classList.add("is-locked");
+        }
+        if (aimYawChip) {
+          aimYawChip.classList.remove("hidden");
+          const turns = (camYawUnwrapped / 360).toFixed(2);
+          aimYawChip.textContent = `Yaw: ${camYaw.toFixed(1)}° · Оборот: ${turns}×360°`;
+        }
+      } else {
+        aimLockChip.textContent = `3D Raw Input (${aimCm360.toFixed(1)} см/360°) · Для 1:1 как в игре — ⛶ Полный экран`;
+        aimLockChip.classList.remove("is-locked", "is-warn");
+        if (aimYawChip) aimYawChip.classList.add("hidden");
+      }
+    }
 
     function parseAimSens(gid, rawVal) {
       const g = gamesById[gid];
@@ -892,37 +843,54 @@ export function createMouseLabView(store) {
       return Math.max(0.0001, parsed);
     }
 
+    function localDegPerCount(g, sens, fov) {
+      if (!g) return 0.022 * Math.max(0.0001, sens);
+      const effFov = fov > 0 ? fov : Number(g.default_fov || 90);
+      if (g.formula === "pubg_exp") {
+        return (effFov / 18000.0) * Math.pow(10.0, Math.max(0, sens) / 50.0);
+      }
+      if (g.formula === "fov_linear") {
+        const refFov = Number(g.reference_fov || 75);
+        return Math.max(0.0001, sens) * Number(g.yaw || 0.1125) * (effFov / refFov);
+      }
+      if (g.formula === "minecraft_cubic") {
+        const inner = 0.6 * Math.max(0, sens) + 0.2;
+        return 1.2 * Math.pow(Math.max(0.001, inner), 3);
+      }
+      return Math.max(0.0001, sens) * Number(g.yaw || 0.022);
+    }
+
     function updateAimSensUi(gid, sensDisplay, dpi) {
       const g = gamesById[gid];
       const sensNum = parseFloat(String(sensDisplay).replace(",", ".")) || 0;
       const edpi = Math.round(sensNum * dpi * 10) / 10;
-      const locked = document.pointerLockElement === aimCanvas;
+      const outOfRange = g && (sensNum < Number(g.min_sens) || sensNum > Number(g.max_sens));
+      const rangeWarn = outOfRange ? ` · ⚠ вне диапазона ${g.short_name} (${g.min_sens}–${g.max_sens})` : "";
       aimSensReadout.textContent =
-        `${g?.short_name || gid} · Sens ${sensDisplay} @ ${dpi} DPI · cm/360°: ${aimCm360.toFixed(2)} см · eDPI: ${edpi} · ${aimDegPerCount.toFixed(4)}°/отсчёт · hFOV ${aimHfov}°`;
-      aimLockChip.textContent = locked
-        ? `● RAW POINTER LOCK (${aimCm360.toFixed(1)} см/360°) · ESC — выход`
-        : `3D Raw Input (${aimCm360.toFixed(1)} см/360°) · Клик по арене`;
-      aimLockChip.classList.toggle("is-locked", locked);
+        `${g?.short_name || gid} · Sens ${sensDisplay} @ ${dpi} DPI · cm/360°: ${aimCm360.toFixed(2)} см · eDPI: ${edpi} · ${aimDegPerCount.toFixed(4)}°/отсчёт · hFOV ${aimHfov}°${rangeWarn}`;
+      updateAimLockChip();
       if (!aimRunning) drawAimFrame(performance.now());
     }
 
     function defaultFovForGame(gid) {
+      const g = gamesById[gid];
+      if (g?.fov_dependent && g?.default_fov) return Number(g.default_fov);
       const map = {
-        cs2: 106,
+        cs2: 106.26,
         valorant: 103,
-        apex: 110,
+        apex: 106.26,
         overwatch2: 103,
         fortnite: 80,
-        pubg: 103,
-        r6s: 90,
-        warzone: 120,
+        pubg: 90,
+        r6s: 116,
+        warzone: 105,
         rust: 90,
-        tarkov: 75,
+        tarkov: 95,
         the_finals: 100,
         marvel_rivals: 103,
         deadlock: 100,
       };
-      return map[gid] || 103;
+      return map[gid] || Number(g?.default_fov) || 103;
     }
 
     async function recalcAimSensitivity() {
@@ -930,11 +898,12 @@ export function createMouseLabView(store) {
       const g = gamesById[gid];
       const sens = parseAimSens(gid, aimSensInput.value);
       const dpi = Math.max(50, Math.min(32000, parseInt(aimDpiInput.value, 10) || 800));
-      aimHfov = Math.max(65, Math.min(135, parseFloat(aimFovInput.value) || 106));
+      aimHfov = Math.max(60, Math.min(135, parseFloat(aimFovInput.value) || defaultFovForGame(gid)));
 
-      // Immediate local estimate before async bridge reply
-      if (g?.yaw && Number(g.yaw) > 0 && sens > 0 && g?.formula !== "pubg_exp") {
-        aimDegPerCount = Number(g.yaw) * sens;
+      // Immediate exact local formula before async bridge reply
+      const estDeg = localDegPerCount(g, sens, aimHfov);
+      if (estDeg > 0) {
+        aimDegPerCount = estDeg;
         aimCm360 = ((360 / aimDegPerCount) / dpi) * 2.54;
       }
 
@@ -952,7 +921,10 @@ export function createMouseLabView(store) {
           persist_preferences: false,
         });
         if (disposed || seq !== aimSensSeq) return;
-        if (res?.counts_per_360 > 0) {
+        if (res?.deg_per_count_source > 0) {
+          aimDegPerCount = Number(res.deg_per_count_source);
+          aimCm360 = Number(res.cm_per_360);
+        } else if (res?.counts_per_360 > 0) {
           aimDegPerCount = 360 / Number(res.counts_per_360);
           aimCm360 = Number(res.cm_per_360);
         }
@@ -967,8 +939,9 @@ export function createMouseLabView(store) {
       const fromGameId = aimBaseGameId || nextGameId;
       const fromSens = parseAimSens(fromGameId, aimBaseSens);
       const dpi = Math.max(50, Math.min(32000, parseInt(aimDpiInput.value, 10) || 800));
+      const prevFov = aimHfov;
       aimFovInput.value = defaultFovForGame(nextGameId);
-      aimHfov = Math.max(65, Math.min(135, parseFloat(aimFovInput.value) || 106));
+      aimHfov = Math.max(60, Math.min(135, parseFloat(aimFovInput.value) || 106.26));
 
       if (fromGameId === nextGameId) {
         aimSensInput.value = String(fromSens);
@@ -984,6 +957,7 @@ export function createMouseLabView(store) {
           sensitivity: fromSens,
           source_dpi: dpi,
           target_dpi: dpi,
+          source_fov: gamesById[fromGameId]?.fov_dependent ? prevFov : undefined,
           target_fov: gamesById[nextGameId]?.fov_dependent ? aimHfov : undefined,
           record_history: false,
           persist_preferences: false,
@@ -991,7 +965,10 @@ export function createMouseLabView(store) {
         if (disposed || seq !== aimSensSeq) return;
         const formatted = res?.target_sensitivity_formatted ?? String(res?.target_sensitivity ?? fromSens);
         aimSensInput.value = formatted;
-        if (res?.counts_per_360 > 0) {
+        if (res?.deg_per_count_target > 0) {
+          aimDegPerCount = Number(res.deg_per_count_target);
+          aimCm360 = Number(res.cm_per_360);
+        } else if (res?.counts_per_360 > 0) {
           aimDegPerCount = 360 / Number(res.counts_per_360);
           aimCm360 = Number(res.cm_per_360);
         }
@@ -1324,18 +1301,19 @@ export function createMouseLabView(store) {
       const recentlyFlashed = now - aimFlashAt < 110;
       const color = recentlyFlashed ? (aimFlashHit ? "#4ade80" : "#f87171") : baseColor;
 
-      const scale = 1.6;
+      const scale = 1.5 * aimDpr;
       const len = Math.max(0, Number(ch.length ?? 4)) * scale;
-      const thick = Math.max(1.2, Number(ch.thickness ?? 1) * scale);
-      const gap = Math.max(1, (Number(ch.gap ?? -2) + 3.5) * scale);
+      const thick = Math.max(1.2 * aimDpr, Number(ch.thickness ?? 1) * scale);
+      const gap = Math.max(1 * aimDpr, (Number(ch.gap ?? -2) + 3.5) * scale);
       const outline = Boolean(ch.outline ?? true);
 
       aimCtx.save();
       aimCtx.globalAlpha = Math.max(0.3, Math.min(1, Number(ch.alpha ?? 255) / 255));
+      const outPx = Math.max(1, Math.round(aimDpr));
       const drawArm = (x, y, rw, rh) => {
         if (outline) {
           aimCtx.fillStyle = "rgba(0,0,0,0.9)";
-          aimCtx.fillRect(x - 1, y - 1, rw + 2, rh + 2);
+          aimCtx.fillRect(x - outPx, y - outPx, rw + outPx * 2, rh + outPx * 2);
         }
         aimCtx.fillStyle = color;
         aimCtx.fillRect(x, y, rw, rh);
@@ -1372,13 +1350,18 @@ export function createMouseLabView(store) {
       aimCtx.fillStyle = cachedAimBgGrad;
       aimCtx.fillRect(0, 0, w, h);
 
-      // 3D spherical grid (pans and tilts smoothly with camera yaw/pitch!)
-      aimCtx.lineWidth = 1;
-      for (let yaw = -90; yaw <= 90; yaw += 10) {
-        aimCtx.strokeStyle = yaw === 0 ? "rgba(56, 189, 248, 0.22)" : "rgba(148, 163, 184, 0.11)";
+      // Full 360° spherical grid (pans and tilts smoothly with camera yaw/pitch!)
+      aimCtx.lineWidth = Math.max(1, aimDpr);
+      for (let yaw = -180; yaw < 180; yaw += 15) {
+        aimCtx.strokeStyle =
+          yaw === 0
+            ? "rgba(56, 189, 248, 0.30)"
+            : yaw === -180 || Math.abs(yaw) === 90
+              ? "rgba(56, 189, 248, 0.16)"
+              : "rgba(148, 163, 184, 0.10)";
         aimCtx.beginPath();
         let started = false;
-        for (let pitch = -40; pitch <= 40; pitch += 5) {
+        for (let pitch = -60; pitch <= 60; pitch += 5) {
           const p = project3D(yaw, pitch);
           if (!p) {
             started = false;
@@ -1393,11 +1376,11 @@ export function createMouseLabView(store) {
         }
         aimCtx.stroke();
       }
-      for (let pitch = -40; pitch <= 40; pitch += 10) {
-        aimCtx.strokeStyle = pitch === 0 ? "rgba(56, 189, 248, 0.22)" : "rgba(148, 163, 184, 0.11)";
+      for (let pitch = -60; pitch <= 60; pitch += 15) {
+        aimCtx.strokeStyle = pitch === 0 ? "rgba(56, 189, 248, 0.24)" : "rgba(148, 163, 184, 0.10)";
         aimCtx.beginPath();
         let started = false;
-        for (let yaw = -90; yaw <= 90; yaw += 5) {
+        for (let yaw = -180; yaw <= 180; yaw += 5) {
           const p = project3D(yaw, pitch);
           if (!p) {
             started = false;
@@ -1508,19 +1491,32 @@ export function createMouseLabView(store) {
 
     function requestAimPointerLock() {
       if (typeof aimCanvas.requestPointerLock !== "function") return;
+      aimRawInputActive = null;
       try {
         const res = aimCanvas.requestPointerLock({ unadjustedMovement: true });
-        if (res && typeof res.catch === "function") {
-          res.catch(() => {
-            try {
-              aimCanvas.requestPointerLock();
-            } catch {}
-          });
+        if (res && typeof res.then === "function") {
+          res.then(
+            () => {
+              aimRawInputActive = true;
+              updateAimLockChip();
+            },
+            () => {
+              aimRawInputActive = false;
+              try {
+                aimCanvas.requestPointerLock();
+              } catch {}
+              updateAimLockChip();
+            }
+          );
+        } else {
+          aimRawInputActive = true;
         }
       } catch {
+        aimRawInputActive = false;
         try {
           aimCanvas.requestPointerLock();
         } catch {}
+        updateAimLockChip();
       }
     }
 
@@ -1691,8 +1687,10 @@ export function createMouseLabView(store) {
     }
 
     function startAimTest() {
+      syncAimCanvasSize();
       aimRunning = true;
       camYaw = 0;
+      camYawUnwrapped = 0;
       camPitch = 0;
       aimStartAt = performance.now();
       aimLastFrameAt = aimStartAt;
@@ -1726,26 +1724,65 @@ export function createMouseLabView(store) {
       if (document.pointerLockElement !== aimCanvas) return;
       const dx = Number(ev.movementX || 0);
       const dy = Number(ev.movementY || 0);
-      if (Math.abs(dx) > 2500 || Math.abs(dy) > 2500) return; // guard against pointer-lock warp glitch
-      camYaw = Math.max(-85, Math.min(85, camYaw + dx * aimDegPerCount));
+      // Guard against Chromium Windows pointer-lock warp glitches (especially right after lock)
+      const maxDelta = performance.now() - aimLockedAt < 35 ? 350 : 1800;
+      if (Math.abs(dx) > maxDelta || Math.abs(dy) > maxDelta) return;
+      const dYaw = dx * aimDegPerCount;
+      camYawUnwrapped += dYaw;
+      camYaw += dYaw;
+      if (camYaw > 180) camYaw -= 360;
+      else if (camYaw <= -180) camYaw += 360;
       const ySign = aimSettings.invertY ? 1 : -1;
-      camPitch = Math.max(-45, Math.min(45, camPitch + ySign * dy * aimDegPerCount));
+      camPitch = Math.max(-85, Math.min(85, camPitch + ySign * dy * aimDegPerCount));
+      if (aimYawChip) {
+        aimYawChip.textContent = `Yaw: ${camYaw.toFixed(1)}° · Оборот: ${(camYawUnwrapped / 360).toFixed(2)}×360°`;
+      }
     };
 
     const onAimPointerLockChange = () => {
       if (disposed) return;
       const locked = document.pointerLockElement === aimCanvas;
-      aimLockChip.textContent = locked
-        ? `● RAW POINTER LOCK (${aimCm360.toFixed(1)} см/360°) · ESC — выход`
-        : `3D Raw Input (${aimCm360.toFixed(1)} см/360°) · Клик по арене`;
-      aimLockChip.classList.toggle("is-locked", locked);
+      if (locked) {
+        aimLockedAt = performance.now();
+      }
+      updateAimLockChip();
       if (!locked && aimRunning) {
         stopAimTest(true, "Выход по ESC");
       }
     };
 
+    const onAimFullscreenChange = () => {
+      if (disposed) return;
+      const isFs = document.fullscreenElement === aimArenaWrap;
+      if (aimFullscreenBtn) {
+        aimFullscreenBtn.textContent = isFs ? "✕ Выйти из полного экрана" : "⛶ Полный экран";
+      }
+      requestAnimationFrame(() => {
+        syncAimCanvasSize();
+        updateAimLockChip();
+      });
+    };
+
+    const aimResizeObserver =
+      typeof ResizeObserver === "function" ? new ResizeObserver(() => syncAimCanvasSize()) : null;
+    if (aimResizeObserver && aimArenaWrap) aimResizeObserver.observe(aimArenaWrap);
+
     document.addEventListener("mousemove", onAimDocMouseMove);
     document.addEventListener("pointerlockchange", onAimPointerLockChange);
+    document.addEventListener("fullscreenchange", onAimFullscreenChange);
+
+    aimFullscreenBtn?.addEventListener("click", async () => {
+      try {
+        if (document.fullscreenElement === aimArenaWrap) {
+          await document.exitFullscreen();
+        } else if (typeof aimArenaWrap?.requestFullscreen === "function") {
+          await aimArenaWrap.requestFullscreen();
+          if (!aimRunning) startAimTest();
+        }
+      } catch (err) {
+        showToast("Полноэкранный режим недоступен в этом окне");
+      }
+    });
 
     aimCanvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
     aimCanvas.addEventListener("mousedown", (ev) => {
@@ -1819,7 +1856,11 @@ export function createMouseLabView(store) {
       if (gamesById[gid]) aimGameSel.value = gid;
       aimSensInput.value = store.currentAim?.sensitivity ?? store.preferences?.last_sensitivity ?? 1.25;
       aimDpiInput.value = store.currentAim?.dpi ?? store.preferences?.last_source_dpi ?? 800;
-      aimFovInput.value = defaultFovForGame(aimGameSel.value);
+      const syncedFov =
+        gamesById[gid]?.fov_dependent && (store.currentAim?.fov || store.preferences?.last_source_fov)
+          ? (store.currentAim?.fov || store.preferences?.last_source_fov)
+          : defaultFovForGame(aimGameSel.value);
+      aimFovInput.value = syncedFov;
       aimBaseGameId = aimGameSel.value || "cs2";
       aimBaseSens = parseAimSens(aimBaseGameId, aimSensInput.value);
       recalcAimSensitivity();
@@ -1968,7 +2009,13 @@ export function createMouseLabView(store) {
       showToast("История результатов очищена");
     });
 
-    aimFovInput.value = defaultFovForGame(aimGameSel.value);
+    const initGid = aimGameSel.value || "cs2";
+    const initFov =
+      gamesById[initGid]?.fov_dependent && (store.currentAim?.fov || store.preferences?.last_source_fov)
+        ? (store.currentAim?.fov || store.preferences?.last_source_fov)
+        : defaultFovForGame(initGid);
+    aimFovInput.value = initFov;
+    syncAimCanvasSize();
     syncAimSettingsUi();
     renderAimHistory();
     recalcAimSensitivity();
@@ -2243,220 +2290,12 @@ export function createMouseLabView(store) {
       navigate("converter", { dpi: measuredRealDpi });
     });
 
-    // =========================================================================
-    // 5. GAME WATCHER AUTOMATION UI
-    // =========================================================================
-    const gwEnabledToggle = root.querySelector("#gw-enabled-toggle");
-    const gwAutoStopToggle = root.querySelector("#gw-auto-stop-overlay");
-    const gwIntervalInput = root.querySelector("#gw-interval");
-    const gwRuleGameSel = root.querySelector("#gw-rule-game");
-    const gwRuleCrossSel = root.querySelector("#gw-rule-crosshair");
-    const gwRuleOverlayChk = root.querySelector("#gw-rule-overlay");
-    const gwRulesList = root.querySelector("#gw-rules-list");
-
-    function populateWatcherSelectors(watcherStatus) {
-      const supported = watcherStatus?.supported_games || [];
-      const prevGame = gwRuleGameSel.value;
-      gwRuleGameSel.innerHTML = supported
-        .map((gid) => {
-          const g = gamesById[gid];
-          const label = g ? `${g.name} (${g.short_name})` : gid;
-          return `<option value="${escapeHtml(gid)}">${escapeHtml(label)}</option>`;
-        })
-        .join("");
-      if (prevGame && supported.includes(prevGame)) gwRuleGameSel.value = prevGame;
-
-      const savedCrosshairs = store.savedCrosshairs || [];
-      gwRuleCrossSel.innerHTML = [
-        `<option value="">— Не менять прицел —</option>`,
-        ...savedCrosshairs.map(
-          (c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`
-        ),
-      ].join("");
-    }
-
-    function renderWatcherStatus(status) {
-      if (!status) return;
-      store.gameWatcher = status;
-      const cfg = status.config || {};
-      gwEnabledToggle.checked = Boolean(cfg.enabled);
-      gwAutoStopToggle.checked = Boolean(cfg.auto_stop_overlay_on_exit ?? true);
-      gwIntervalInput.value = cfg.poll_interval_sec ?? 3;
-
-      const activeId = status.active_game;
-      const activeGameObj = activeId ? gamesById[activeId] : null;
-      const activeEl = root.querySelector("#gw-active-game");
-      activeEl.textContent = activeId ? (activeGameObj?.name || activeId) : "Не запущена";
-      activeEl.style.color = activeId ? "#4ade80" : "";
-      root.querySelector("#gw-last-scan").textContent = status.last_scan_at
-        ? `Проверено: ${status.last_scan_at.replace("T", " ").slice(0, 19)}`
-        : "Нажмите «Проверить сейчас»";
-
-      const ev = status.last_event;
-      root.querySelector("#gw-last-event").textContent = ev?.message || "Событий пока нет";
-      root.querySelector("#gw-last-event-time").textContent = ev?.at ? ev.at.replace("T", " ").slice(0, 19) : "";
-
-      // Update sidebar live status pill if present
-      if (typeof store._syncWatcherPill === "function") {
-        store._syncWatcherPill(status);
-      }
-
-      const rules = cfg.rules || {};
-      const entries = Object.entries(rules);
-      if (!entries.length) {
-        gwRulesList.innerHTML = `<div class="empty-state">Правила пока не добавлены — выберите игру выше, чтобы автоматически включать прицел и оверлей при её запуске.</div>`;
-        return;
-      }
-
-      const crossById = Object.fromEntries((store.savedCrosshairs || []).map((c) => [c.id, c.name]));
-      gwRulesList.innerHTML = entries
-        .map(([gid, r]) => {
-          const g = gamesById[gid];
-          const gName = g ? g.name : gid;
-          const exes = (status.process_map?.[gid] || []).join(", ");
-          const cName = r.crosshair_id ? (crossById[r.crosshair_id] || "Удалённый прицел") : "Текущий прицел";
-          return `
-            <div class="watcher-rule-row">
-              <div>
-                <div style="font-weight:700">${escapeHtml(gName)} <span class="field-hint">(${escapeHtml(exes)})</span></div>
-                <div class="field-hint">Прицел: <strong>${escapeHtml(cName)}</strong> · Оверлей: <strong>${r.auto_overlay ? "Авто-вкл" : "Не трогать"}</strong></div>
-              </div>
-              <button type="button" class="btn btn-ghost btn-sm" data-del-rule="${escapeHtml(gid)}">Удалить</button>
-            </div>
-          `;
-        })
-        .join("");
-
-      gwRulesList.querySelectorAll("[data-del-rule]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          try {
-            const next = await api.deleteWatcherRule(btn.dataset.delRule);
-            if (!disposed) {
-              renderWatcherStatus(next);
-              showToast("Правило удалено");
-            }
-          } catch (err) {
-            if (!disposed) showToast(err.message);
-          }
-        });
-      });
-    }
-
-    async function refreshWatcherUi() {
-      try {
-        const st = await api.getWatcherStatus();
-        if (disposed) return;
-        populateWatcherSelectors(st);
-        renderWatcherStatus(st);
-      } catch (err) {
-        if (!disposed) showToast(err.message);
-      }
-    }
-
-    async function saveWatcherToggleConfig() {
-      if (store.gameWatcherProOnly && !isPro(store) && gwEnabledToggle.checked) {
-        gwEnabledToggle.checked = false;
-        openProUpgradeModal(store, { featureId: "game_watcher", onActivated: () => refreshWatcherUi() });
-        return;
-      }
-      try {
-        const st = await api.updateWatcherConfig({
-          enabled: gwEnabledToggle.checked,
-          auto_stop_overlay_on_exit: gwAutoStopToggle.checked,
-          poll_interval_sec: parseFloat(gwIntervalInput.value) || 3.0,
-        });
-        if (!disposed) {
-          renderWatcherStatus(st);
-          showToast(gwEnabledToggle.checked ? "Game Watcher включён" : "Game Watcher выключен");
-        }
-      } catch (err) {
-        if (!disposed) {
-          gwEnabledToggle.checked = Boolean(store.gameWatcher?.config?.enabled);
-          handleProError(err, store, () => refreshWatcherUi());
-        }
-      }
-    }
-
-    root.querySelector("#btn-gw-unlock-pro")?.addEventListener("click", () => {
-      openProUpgradeModal(store, { featureId: "game_watcher", onActivated: () => refreshWatcherUi() });
-    });
-
-    root.querySelector("#gw-minimize-tray")?.addEventListener("change", async (e) => {
-      const val = Boolean(e.target.checked);
-      try {
-        store.preferences = await api.updatePreferences({ minimize_to_tray: val });
-        showToast(
-          val
-            ? "Сворачивание в системный трей включено (крестик скроет окно в трей)"
-            : "Сворачивание в системный трей выключено"
-        );
-      } catch (err) {
-        showToast(err.message);
-      }
-    });
-
-    gwEnabledToggle.addEventListener("change", saveWatcherToggleConfig);
-    gwAutoStopToggle.addEventListener("change", saveWatcherToggleConfig);
-    gwIntervalInput.addEventListener("change", saveWatcherToggleConfig);
-
-    const runManualScan = async () => {
-      try {
-        const st = await api.scanRunningGames();
-        if (!disposed) {
-          populateWatcherSelectors(st);
-          renderWatcherStatus(st);
-          showToast(
-            st.active_game
-              ? `Обнаружена запущенная игра: ${gamesById[st.active_game]?.name || st.active_game}`
-              : "Поддерживаемых запущенных игр не обнаружено"
-          );
-        }
-      } catch (err) {
-        if (!disposed) showToast(err.message);
-      }
-    };
-
-    root.querySelector("#btn-gw-scan").addEventListener("click", runManualScan);
-    actionsEl.querySelector("#btn-ml-scan-games")?.addEventListener("click", () => {
-      switchTab("watcher");
-      runManualScan();
-    });
-
-    root.querySelector("#btn-gw-save-rule").addEventListener("click", async () => {
-      const gid = gwRuleGameSel.value;
-      if (!gid) return;
-      if (store.gameWatcherProOnly && !isPro(store)) {
-        openProUpgradeModal(store, { featureId: "game_watcher", onActivated: () => refreshWatcherUi() });
-        return;
-      }
-      try {
-        const st = await api.setWatcherRule({
-          game_id: gid,
-          enabled: true,
-          crosshair_id: gwRuleCrossSel.value || "",
-          auto_overlay: gwRuleOverlayChk.checked,
-        });
-        if (!disposed) {
-          renderWatcherStatus(st);
-          showToast(`Правило для ${gamesById[gid]?.short_name || gid} сохранено`);
-        }
-      } catch (err) {
-        if (!disposed) handleProError(err, store, () => refreshWatcherUi());
-      }
-    });
-
-    if (store.gameWatcher) {
-      populateWatcherSelectors(store.gameWatcher);
-      renderWatcherStatus(store.gameWatcher);
-    } else {
-      refreshWatcherUi();
-    }
-
     return () => {
       disposed = true;
       if (rxTimer) clearTimeout(rxTimer);
       if (aimSensTimer) clearTimeout(aimSensTimer);
       if (aimRaf) cancelAnimationFrame(aimRaf);
+      if (aimResizeObserver) aimResizeObserver.disconnect();
       if (aimAudioCtx) {
         try {
           aimAudioCtx.close();
@@ -2464,6 +2303,9 @@ export function createMouseLabView(store) {
         aimAudioCtx = null;
       }
       releaseAimPointerLock();
+      if (document.fullscreenElement === aimArenaWrap && typeof document.exitFullscreen === "function") {
+        document.exitFullscreen().catch(() => {});
+      }
       if (document.pointerLockElement === dpiPad && typeof document.exitPointerLock === "function") {
         try {
           document.exitPointerLock();
@@ -2471,6 +2313,7 @@ export function createMouseLabView(store) {
       }
       document.removeEventListener("mousemove", onAimDocMouseMove);
       document.removeEventListener("pointerlockchange", onAimPointerLockChange);
+      document.removeEventListener("fullscreenchange", onAimFullscreenChange);
       window.removeEventListener("mousemove", onDpiMove);
       window.removeEventListener("mouseup", onDpiUp);
     };

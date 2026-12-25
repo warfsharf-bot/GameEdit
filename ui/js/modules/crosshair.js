@@ -1,15 +1,13 @@
 /** Dedicated Crosshair Lab (Precision Editor, Fun Randomizer, Global Hotkeys, Saved Collection, Catalog & Win32 Overlay). */
 
-import { bindAdBanners, renderAdBannerHtml } from "../ads.js";
 import { api } from "../bridge.js";
-import { handleProError, isPro, openProUpgradeModal, proBadgeHtml } from "../pro-ui.js";
 import { copyToClipboard, escapeHtml, openModal, renderSectionHero, showToast } from "../ui-helpers.js";
 
 const CROSSHAIR_SWATCHES = [
   { name: "Зелёный", hex: "#22ff55", r: 34, g: 255, b: 85, valIdx: 1 },
   { name: "Циан", hex: "#00f0ff", r: 0, g: 240, b: 255, valIdx: 5 },
   { name: "Белый", hex: "#ffffff", r: 255, g: 255, b: 255, valIdx: 0 },
-  { name: "Жёлтый", hex: "#ffe600", r: 255, g: 230, b: 0, valIdx: 2 },
+  { name: "Жёлтый", hex: "#ffe600", r: 255, g: 230, b: 0, valIdx: 4 },
   { name: "Розовый", hex: "#ff33aa", r: 255, g: 51, b: 170, valIdx: 6 },
   { name: "Красный", hex: "#ff3333", r: 255, g: 51, b: 51, valIdx: 7 },
 ];
@@ -167,53 +165,80 @@ function buildOverlayPayload(s) {
 
 function buildCs2CrosshairCommands(s) {
   const col = resolveColor(s);
+  const olRgb = hexToRgb(s.outlineColor || "#000000", { r: 0, g: 0, b: 0 });
+  const lenPx = Math.max(0, Math.min(255, Math.round((s.length ?? 4) * 2)));
+  const thickPx = Math.max(1, Math.min(31, Math.round((s.thickness ?? 1) * 2)));
+  const gapPx = Math.max(-128, Math.min(128, Math.round((s.gap ?? -2) + 4)));
+  const outlineMode = !s.outline ? 0 : (s.outlineThickness ?? 1) < 0.85 ? 2 : 1;
   return [
+    "cl_crosshair_screen_height 1080",
     "cl_crosshairstyle 4",
-    `cl_crosshairsize ${s.length}`,
-    `cl_crosshairthickness ${s.thickness}`,
-    `cl_crosshairgap ${s.gap}`,
-    `cl_crosshair_drawoutline ${s.outline ? 1 : 0}`,
-    `cl_crosshair_outlinethickness ${s.outlineThickness ?? 1}`,
+    `cl_crosshair_length ${lenPx}`,
+    `cl_crosshair_thickness ${thickPx}`,
+    `cl_crosshair_gap ${gapPx}`,
+    `cl_crosshair_drawoutline ${outlineMode}`,
     `cl_crosshairdot ${s.dot ? 1 : 0}`,
     `cl_crosshair_t ${s.tStyle ? 1 : 0}`,
-    "cl_crosshairusealpha 1",
-    `cl_crosshairalpha ${s.alpha}`,
-    "cl_crosshaircolor 5",
     `cl_crosshaircolor_r ${col.r}`,
     `cl_crosshaircolor_g ${col.g}`,
     `cl_crosshaircolor_b ${col.b}`,
+    `cl_crosshaircolor_a ${Math.round(s.alpha ?? 255)}`,
+    `cl_crosshairoutline_r ${olRgb.r}`,
+    `cl_crosshairoutline_g ${olRgb.g}`,
+    `cl_crosshairoutline_b ${olRgb.b}`,
+    "cl_crosshairoutline_a 255",
   ].join("\n");
+}
+
+function formatValFloat(v) {
+  return String(Number(Number(v).toFixed(3)));
 }
 
 function buildValorantCrosshairCode(s) {
   const col = resolveColor(s);
-  const opacity = ((s.alpha ?? 255) / 255).toFixed(2);
+  const opacity = Math.max(0.05, Math.min(1, Math.round(((s.alpha ?? 255) / 255) * 100) / 100));
   const valLen = Math.max(0, Math.min(20, Math.round((s.length ?? 4) * 1.4)));
   const valThick = Math.max(1, Math.min(10, Math.round((s.thickness ?? 1) * 2)));
   const valOffset = Math.max(0, Math.min(20, Math.round((s.gap ?? -2) + 4)));
+  const outline = Boolean(s.outline ?? true);
   const outlineThick = Math.max(1, Math.min(6, Math.round(s.outlineThickness ?? 1)));
-  const dotSize = Math.max(1, Math.min(6, Math.round((s.dotSize ?? s.thickness ?? 1) * 2)));
-  const colorParts =
-    col.valIdx === 8
-      ? [`c;8`, `u;${col.hex.replace("#", "").toUpperCase()}FF`, "b;1"]
-      : [`c;${col.valIdx}`];
-  return [
-    "0",
-    "P",
-    ...colorParts,
-    `h;${s.outline ? 1 : 0}`,
-    `o;${s.outline ? 1 : 0}`,
-    `t;${outlineThick}`,
-    `d;${s.dot ? 1 : 0}`,
-    `z;${dotSize}`,
-    `0b;${valLen > 0 ? 1 : 0}`,
-    `0t;${valThick}`,
-    `0l;${valLen}`,
-    `0o;${valOffset}`,
-    `0a;${opacity}`,
-    "0f;0",
-    "1b;0",
-  ].join(";");
+  const dot = Boolean(s.dot ?? false);
+  const dotSize = Math.max(1, Math.min(6, Math.round((s.dotSize || s.thickness || 1) * 2)));
+
+  const parts = ["0", "P"];
+  if (col.valIdx === 8) {
+    parts.push("c", "8", "u", `${col.hex.replace("#", "").toUpperCase()}FF`, "b", "1");
+  } else if (col.valIdx !== 0) {
+    parts.push("c", String(col.valIdx));
+  }
+
+  if (outline) {
+    parts.push("o", "1");
+    if (outlineThick !== 1) parts.push("t", String(outlineThick));
+  } else {
+    parts.push("h", "0");
+  }
+
+  if (dot) {
+    parts.push("d", "1");
+    if (dotSize !== 2) parts.push("z", String(dotSize));
+    if (Math.abs(opacity - 1) > 0.005) parts.push("a", formatValFloat(opacity));
+  }
+
+  parts.push("f", "0");
+
+  if (valLen <= 0) {
+    parts.push("0b", "0");
+  } else {
+    if (valThick !== 2) parts.push("0t", String(valThick));
+    if (valLen !== 6) parts.push("0l", String(valLen));
+    if (valOffset !== 3) parts.push("0o", String(valOffset));
+    if (Math.abs(opacity - 0.8) > 0.005) parts.push("0a", formatValFloat(opacity));
+    parts.push("0f", "0");
+  }
+
+  parts.push("1b", "0");
+  return parts.join(";");
 }
 
 const CROSSHAIR_BACKGROUNDS = [
@@ -842,17 +867,12 @@ export function createCrosshairView(store) {
         }
         render();
       } catch (err) {
-        handleProError(err, store, () => render());
+        showToast(err.message);
       }
     }
 
     function openSaveCrosshairModal(existingItem = null, overrideSettings = null, suggestedName = "") {
       const isEdit = Boolean(existingItem);
-      const freeLimit = store.license?.limits?.free_max_crosshairs ?? 3;
-      if (!isEdit && !isPro(store) && (store.savedCrosshairs || []).length >= freeLimit) {
-        openProUpgradeModal(store, { featureId: "unlimited_storage", onActivated: () => render() });
-        return;
-      }
       const settingsToSave = extractCoreSettings(overrideSettings || existingItem?.settings || chState);
       const defaultName = existingItem?.name || suggestedName || lastRandomName || "";
       const defaultGame = existingItem?.game || "CS2 / VALORANT";
@@ -921,7 +941,7 @@ export function createCrosshairView(store) {
               showToast(isEdit ? `Прицел «${name}» обновлён` : `Прицел «${name}» сохранён`);
             } catch (err) {
               close();
-              handleProError(err, store, () => render());
+              showToast(err.message);
             }
           });
         }
@@ -929,11 +949,6 @@ export function createCrosshairView(store) {
     }
 
     function openImportCrosshairsModal() {
-      const freeLimit = store.license?.limits?.free_max_crosshairs ?? 3;
-      if (!isPro(store) && (store.savedCrosshairs || []).length >= freeLimit) {
-        openProUpgradeModal(store, { featureId: "unlimited_storage", onActivated: () => render() });
-        return;
-      }
       openModal(
         "Импорт коллекции прицелов (JSON)",
         `
@@ -962,7 +977,7 @@ export function createCrosshairView(store) {
               showToast(`Импортировано прицелов: ${res.added}`);
             } catch (err) {
               close();
-              handleProError(err, store, () => render());
+              showToast(err.message);
             }
           });
         }
@@ -1097,20 +1112,20 @@ export function createCrosshairView(store) {
               <div class="field">
                 <div class="field-row">
                   <span class="field-label">Импорт кода CS2 / VALORANT / консоли</span>
-                  <span class="field-hint">CSGO-xxxxx-... · 0;P;... · cl_crosshair*</span>
+                  <span class="field-hint">CS... · CSGO-... · 0;P;... · cl_crosshair*</span>
                 </div>
                 <div class="btn-row">
-                  <input id="ch-import-code-input" class="input-box" style="flex:1;font-family:var(--font-mono);font-size:12px" type="text" placeholder="Вставьте CSGO-... или 0;P;... и нажмите Импорт" />
+                  <input id="ch-import-code-input" class="input-box" style="flex:1;font-family:var(--font-mono);font-size:12px" type="text" placeholder="Вставьте CS... / CSGO-... или 0;P;... и нажмите Импорт" />
                   <button type="button" class="btn btn-primary btn-sm" id="btn-import-ch-code">Импорт</button>
                 </div>
               </div>
 
               <div class="field">
                 <div class="field-row">
-                  <span class="field-label">Share-код CS2 (CSGO-...)</span>
-                  <button type="button" class="btn btn-ghost btn-sm" id="btn-copy-cs2-share">Копировать CSGO-код</button>
+                  <span class="field-label">Share-код CS2 (CS...)</span>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-copy-cs2-share">Копировать CS2-код</button>
                 </div>
-                <input id="ch-cs2-share-code" class="input-box tabular" style="font-family:var(--font-mono);font-size:12px" readonly placeholder="CSGO-..." />
+                <input id="ch-cs2-share-code" class="input-box tabular" style="font-family:var(--font-mono);font-size:12px" readonly placeholder="CS..." />
               </div>
 
               <div class="field">
@@ -1256,7 +1271,7 @@ export function createCrosshairView(store) {
           rawName: c.name,
           settings: c.settings,
         })),
-        ...(isPro(store) ? store.crosshairCatalog || [] : []).map((c) => ({
+        ...(store.crosshairCatalog || []).map((c) => ({
           id: `cat:${c.id}`,
           name: `${c.name} (Каталог)`,
           rawName: c.name,
@@ -1531,7 +1546,7 @@ export function createCrosshairView(store) {
           <div class="card-header" style="flex-wrap:wrap">
             <div>
               <h2 class="card-title">Мои сохранённые прицелы</h2>
-              <div class="card-caption">Хранятся отдельно для активного аккаунта «${escapeHtml(store.activeAccount?.email || store.activeAccount?.name || "Гость")}»</div>
+              <div class="card-caption">Хранятся локально в %APPDATA%\GameEdit\state.json · доступен экспорт и импорт JSON</div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button type="button" class="btn btn-ghost btn-sm" id="btn-import-ch">Импорт JSON</button>
@@ -1716,7 +1731,9 @@ export function createCrosshairView(store) {
             const res = await api.encodeCrosshairCodes({ ...chState });
             if (seq !== cs2ShareSeq) return;
             const shareEl = root.querySelector("#ch-cs2-share-code");
+            const valEl = root.querySelector("#ch-val-code");
             if (shareEl && res?.cs2_code) shareEl.value = res.cs2_code;
+            if (valEl && res?.valorant_code) valEl.value = res.valorant_code;
           } catch {
             // ignore transient errors
           }
@@ -2010,7 +2027,7 @@ export function createCrosshairView(store) {
       async function runImportCrosshairCode() {
         const raw = importCodeInp?.value?.trim() || "";
         if (!raw) {
-          showToast("Вставьте код CSGO-..., 0;P;... или команды cl_crosshair*");
+          showToast("Вставьте код CS... / CSGO-..., 0;P;... или команды cl_crosshair*");
           return;
         }
         try {
@@ -2424,10 +2441,6 @@ export function createCrosshairView(store) {
 
       root.querySelectorAll("[data-apply-cat-ch]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          if (!isPro(store)) {
-            openProUpgradeModal(store, { featureId: "pro_crosshairs_catalog", onActivated: () => render() });
-            return;
-          }
           const item = catMap.get(btn.dataset.applyCatCh);
           if (!item) return;
           editingSavedId = null;
@@ -2437,10 +2450,6 @@ export function createCrosshairView(store) {
 
       root.querySelectorAll("[data-overlay-cat-ch]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          if (!isPro(store)) {
-            openProUpgradeModal(store, { featureId: "pro_crosshairs_catalog", onActivated: () => render() });
-            return;
-          }
           const item = catMap.get(btn.dataset.overlayCatCh);
           if (!item) return;
           editingSavedId = null;
@@ -2450,10 +2459,6 @@ export function createCrosshairView(store) {
 
       root.querySelectorAll("[data-save-cat-ch]").forEach((btn) => {
         btn.addEventListener("click", async () => {
-          if (!isPro(store)) {
-            openProUpgradeModal(store, { featureId: "pro_crosshairs_catalog", onActivated: () => render() });
-            return;
-          }
           const item = catMap.get(btn.dataset.saveCatCh);
           if (!item) return;
           try {
@@ -2469,17 +2474,13 @@ export function createCrosshairView(store) {
             render();
             showToast(`Прицел «${item.name}» добавлен в «Мои прицелы»`);
           } catch (err) {
-            handleProError(err, store, () => render());
+            showToast(err.message);
           }
         });
       });
 
       root.querySelectorAll("[data-copy-cat-cs2]").forEach((btn) => {
         btn.addEventListener("click", async () => {
-          if (!isPro(store)) {
-            openProUpgradeModal(store, { featureId: "pro_crosshairs_catalog", onActivated: () => render() });
-            return;
-          }
           const item = catMap.get(btn.dataset.copyCatCs2);
           if (!item) return;
           await copyToClipboard(buildCs2CrosshairCommands(item.settings));
@@ -2489,10 +2490,6 @@ export function createCrosshairView(store) {
 
       root.querySelectorAll("[data-copy-cat-val]").forEach((btn) => {
         btn.addEventListener("click", async () => {
-          if (!isPro(store)) {
-            openProUpgradeModal(store, { featureId: "pro_crosshairs_catalog", onActivated: () => render() });
-            return;
-          }
           const item = catMap.get(btn.dataset.copyCatVal);
           if (!item) return;
           await copyToClipboard(buildValorantCrosshairCode(item.settings));
@@ -2518,9 +2515,7 @@ export function createCrosshairView(store) {
             description:
               "Точный редактор (шаг 0.1, HEX-цвет, поворот, кольцо), фановый рандомайзер, глобальные горячие клавиши и оверлей прицела.",
             chips: [
-              isPro(store)
-                ? `Мои прицелы: ${savedCount}`
-                : `Мои прицелы: ${savedCount} / ${store.license?.limits?.free_max_crosshairs ?? 3} (Free)`,
+              `Мои прицелы: ${savedCount}`,
               `Каталог: ${catalogCount}`,
               activeOverlay ? "Оверлей прицела активен" : "Оверлей прицела",
             ],
@@ -2557,10 +2552,10 @@ export function createCrosshairView(store) {
               Горячие клавиши ${hotkeysState.enabled ? `<span class="subtab-count">ВКЛ</span>` : ""}
             </button>
             <button type="button" class="subtab-btn ${activeTab === "saved" ? "active" : ""}" data-ch-tab="saved">
-              Мои прицелы <span class="subtab-count">${isPro(store) ? savedCount : `${savedCount}/${store.license?.limits?.free_max_crosshairs ?? 3}`}</span>
+              Мои прицелы <span class="subtab-count">${savedCount}</span>
             </button>
             <button type="button" class="subtab-btn ${activeTab === "catalog" ? "active" : ""}" data-ch-tab="catalog">
-              Каталог прицелов ${!isPro(store) ? proBadgeHtml() : ""} <span class="subtab-count">${catalogCount}</span>
+              Каталог прицелов <span class="subtab-count">${catalogCount}</span>
             </button>
           </div>
 
@@ -2573,14 +2568,8 @@ export function createCrosshairView(store) {
                   ? renderSavedTab()
                   : renderCatalogTab()
           }
-
-          ${renderAdBannerHtml(store, "tools_banner")}
         </div>
       `;
-
-      bindAdBanners(root, store, () =>
-        openProUpgradeModal(store, { onActivated: () => render() })
-      );
 
       root.querySelectorAll("#crosshair-subtabs .subtab-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -2604,7 +2593,7 @@ export function createCrosshairView(store) {
           }
           render();
         } catch (err) {
-          handleProError(err, store, () => render());
+          showToast(err.message);
         }
       });
 

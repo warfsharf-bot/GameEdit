@@ -1,8 +1,6 @@
 /** Personal Profiles & Presets module view (full CRUD + JSON export/import). */
 
-import { bindAdBanners, renderAdBannerHtml } from "../ads.js";
 import { api } from "../bridge.js";
-import { handleProError, isPro, openProUpgradeModal } from "../pro-ui.js";
 import { openImportSetupCardModal, openShareSetupCardModal } from "../setup-card-ui.js";
 import { escapeHtml, openModal, renderSectionHero, showToast } from "../ui-helpers.js";
 
@@ -16,11 +14,6 @@ export function createProfilesView(store) {
     `;
 
     function openCreateModal() {
-      const freeLimit = store.license?.limits?.free_max_presets ?? 3;
-      if (!isPro(store) && (store.presets || []).length >= freeLimit) {
-        openProUpgradeModal(store, { featureId: "unlimited_storage", onActivated: () => render() });
-        return;
-      }
       const games = store.games || [];
       const current = store.currentAim || { gameId: "cs2", sensitivity: 1.25, dpi: 800 };
 
@@ -91,7 +84,7 @@ export function createProfilesView(store) {
               showToast("Профиль сохранён");
             } catch (err) {
               close();
-              handleProError(err, store, () => render());
+              showToast(err.message);
             }
           });
         }
@@ -136,7 +129,7 @@ export function createProfilesView(store) {
               showToast(`Импортировано профилей: ${res.added}`);
             } catch (err) {
               close();
-              handleProError(err, store, () => render());
+              showToast(err.message);
             }
           });
         }
@@ -192,12 +185,10 @@ export function createProfilesView(store) {
             eyebrow: "Loadout Vault · JSON",
             title: "Личные профили и пресеты",
             description:
-              "Сохраняйте конфигурации мыши, DPI и коврика для вашего активного аккаунта, загружайте в конвертер в один клик и переносите через JSON.",
+              "Сохраняйте конфигурации мыши, DPI и коврика локально, загружайте в конвертер в один клик и переносите через JSON.",
             chips: [
-              isPro(store)
-                ? `Сохранено: ${presets.length} (PRO)`
-                : `Сохранено: ${presets.length} / ${store.license?.limits?.free_max_presets ?? 3} (Free)`,
-              `Аккаунт: ${store.activeAccount?.is_google ? store.activeAccount.name : "Гость"}`,
+              `Сохранено: ${presets.length}`,
+              "Локальное хранилище",
             ],
           })}
 
@@ -210,14 +201,8 @@ export function createProfilesView(store) {
             </div>
             ${presetsHtml}
           </section>
-
-          ${renderAdBannerHtml(store, "tools_banner")}
         </div>
       `;
-
-      bindAdBanners(root, store, () =>
-        openProUpgradeModal(store, { onActivated: () => render() })
-      );
 
       root.querySelectorAll("[data-share-preset]").forEach((btn) => {
         btn.addEventListener("click", () => {

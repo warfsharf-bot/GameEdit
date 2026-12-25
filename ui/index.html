@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta
     http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';"
+    content="default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';"
   />
   <title>GameEdit — Esports Suite</title>
   <link rel="icon" type="image/svg+xml" href="assets/logos/logo_reticle.svg" />
@@ -14,6 +14,46 @@
   <link rel="stylesheet" href="css/components.css" />
 </head>
 <body>
+  <!-- Custom Integrated App Titlebar (frameless desktop window chrome) -->
+  <header class="app-titlebar" id="app-titlebar">
+    <div class="app-titlebar-drag pywebview-drag-region" id="titlebar-drag">
+      <span class="titlebar-logo" id="titlebar-logo-wrap" aria-hidden="true">
+        <img src="assets/logos/logo_reticle.svg" alt="" />
+      </span>
+      <span class="titlebar-brand no-i18n">GameEdit</span>
+      <span class="titlebar-sep" aria-hidden="true">—</span>
+      <span class="titlebar-sub no-i18n">Gaming Sensitivity &amp; Config Suite</span>
+    </div>
+    <div class="window-controls" id="window-controls" aria-label="Управление окном">
+      <button type="button" class="win-ctrl-btn" id="win-btn-min" title="Свернуть" aria-label="Свернуть">
+        <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.35">
+          <line x1="2" y1="6" x2="10" y2="6" />
+        </svg>
+      </button>
+      <button type="button" class="win-ctrl-btn" id="win-btn-max" title="Развернуть" aria-label="Развернуть">
+        <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.25">
+          <rect x="2.2" y="2.2" width="7.6" height="7.6" rx="1" />
+        </svg>
+      </button>
+      <button type="button" class="win-ctrl-btn is-close" id="win-btn-close" title="Закрыть" aria-label="Закрыть">
+        <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round">
+          <line x1="2.5" y1="2.5" x2="9.5" y2="9.5" />
+          <line x1="9.5" y1="2.5" x2="2.5" y2="9.5" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Frameless resize hit edges (active in desktop mode when not maximized) -->
+  <div class="win-resize-edge edge-n" data-resize="n"></div>
+  <div class="win-resize-edge edge-s" data-resize="s"></div>
+  <div class="win-resize-edge edge-e" data-resize="e"></div>
+  <div class="win-resize-edge edge-w" data-resize="w"></div>
+  <div class="win-resize-edge edge-nw" data-resize="nw"></div>
+  <div class="win-resize-edge edge-ne" data-resize="ne"></div>
+  <div class="win-resize-edge edge-sw" data-resize="sw"></div>
+  <div class="win-resize-edge edge-se" data-resize="se"></div>
+
   <div class="app-shell">
     <aside class="sidebar">
       <div class="brand">
@@ -31,19 +71,11 @@
 
       <div class="sidebar-footer">
         <button type="button" id="sidebar-watcher-pill" class="sidebar-watcher-pill hidden" title="Game Watcher — активная игра"></button>
-        <div id="sidebar-ad-slot" class="hidden"></div>
-        <button type="button" class="sidebar-pro-card" id="sidebar-pro-btn" title="GameEdit PRO — тарифы и активация ключа">
-          <span class="sidebar-pro-star">★</span>
+        <button type="button" class="sidebar-pro-card" id="sidebar-pro-btn" title="Поддержать проект GameEdit">
+          <span class="sidebar-pro-star">♥</span>
           <span class="sidebar-pro-meta">
-            <div class="sidebar-pro-title">Перейти на PRO</div>
-            <div class="sidebar-pro-sub">Оптимизация · Твики · Без рекламы</div>
-          </span>
-        </button>
-        <button type="button" class="sidebar-account-card" id="sidebar-account-btn" title="Аккаунт Google и настройки">
-          <span class="account-avatar" id="sidebar-account-avatar">G</span>
-          <span class="account-meta">
-            <div class="account-name" id="sidebar-account-name">Войти через Google</div>
-            <div class="account-sub" id="sidebar-account-tag">Вход / Регистрация</div>
+            <div class="sidebar-pro-title">Поддержать проект</div>
+            <div class="sidebar-pro-sub">GitHub / Донат</div>
           </span>
         </button>
         <div class="sidebar-bottom-nav" id="sidebar-bottom-nav" aria-label="Настройки приложения"></div>

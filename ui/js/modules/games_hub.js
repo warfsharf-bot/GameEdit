@@ -1,13 +1,19 @@
 /** Games Hub module: banner gallery + per-game themed workspace (binds, optimization, config builder, pro profiles). */
 
-import { bindAdBanners, renderAdBannerHtml } from "../ads.js";
 import { api } from "../bridge.js";
-import { handleProError, isPro, openProUpgradeModal, proBadgeHtml } from "../pro-ui.js";
+import {
+  renderFpsGainReportHtml,
+  renderHardwareRecsList,
+  renderHardwareSpecsGrid,
+  renderUpgradeAdvisorHtml,
+} from "../hardware-ui.js";
+import { translateConfigComments } from "../i18n.js";
 import { copyToClipboard, escapeHtml, renderSectionHero, showToast } from "../ui-helpers.js";
 
 const GAME_TABS = [
   { id: "binds", label: "Полезные бинды" },
   { id: "optimization", label: "Оптимизация игры" },
+  { id: "upgrade", label: "Апгрейд ПК" },
   { id: "builder", label: "Сборщик конфига" },
   { id: "pros", label: "Профили киберов" },
 ];
@@ -88,7 +94,7 @@ export function createGamesHubView(store) {
       selectedGameId = params.gameId;
       if (params?.tab === "autoexec") {
         activeSubtab = "builder";
-      } else if (params?.tab && ["binds", "optimization", "builder", "pros"].includes(params.tab)) {
+      } else if (params?.tab && ["binds", "optimization", "upgrade", "builder", "pros"].includes(params.tab)) {
         activeSubtab = params.tab;
       }
       if (params?.mYaw && Number.isFinite(Number(params.mYaw))) {
@@ -149,7 +155,7 @@ export function createGamesHubView(store) {
         <div class="stack-lg">
           ${renderSectionHero({
             banner: "assets/banners/games.svg",
-            eyebrow: "Games Hub · 14 шутеров",
+            eyebrow: "Games Hub · 15 игр",
             title: "Игровой хаб GameEdit",
             description:
               "Выберите игру — откроются проверенные про-бинды, авто-оптимизация, конструктор конфига с графикой и биндами и база киберспортсменов.",
@@ -179,6 +185,9 @@ export function createGamesHubView(store) {
                     <div>
                       <h2 class="game-banner-title">${escapeHtml(hub.name)}</h2>
                       <div class="game-banner-sub">${escapeHtml(hub.tagline)}</div>
+                      <div class="game-banner-profit">
+                        <span class="profit-score-chip">${escapeHtml(hub.engine || "Оптимизация под ПК")}</span>
+                      </div>
                     </div>
                   </div>
                 </button>`;
@@ -188,14 +197,8 @@ export function createGamesHubView(store) {
               <div class="empty-state">Игры по запросу не найдены</div>
             </div>
           </section>
-
-          ${renderAdBannerHtml(store, "main_leaderboard")}
         </div>
       `;
-
-      bindAdBanners(root, store, () =>
-        openProUpgradeModal(store, { onActivated: () => renderGallery() })
-      );
 
       const cards = Array.from(root.querySelectorAll("[data-open-game]"));
       const emptyBanner = root.querySelector("#games-grid-empty");
@@ -269,6 +272,27 @@ export function createGamesHubView(store) {
                 <h2 class="game-hero-title">${escapeHtml(hub.name)}</h2>
                 <div class="game-banner-sub">${escapeHtml(hub.tagline)} · ${escapeHtml(hub.engine)}</div>
               </div>
+              ${(() => {
+                const hw = store.hardware;
+                const gpuShort = hw?.gpu?.name
+                  ? `${hw.gpu.name}${hw.gpu.vram_gb ? ` · ${hw.gpu.vram_gb} ГБ` : ""}`
+                  : "Анализ комплектующих";
+                const dispShort = hw?.display?.current_hz
+                  ? `${hw.display.res_tier || "1080p"} · ${hw.display.current_hz} Гц`
+                  : "Аудит конфига";
+                return `
+                <button type="button" class="game-hero-profit-box" id="btn-hero-open-opt" title="Открыть подбор настроек под ваш ПК и аудит конфига">
+                  <div class="hero-profit-top">
+                    <span class="profit-pill tier-high">Подбор под ваш ПК</span>
+                    <span class="hero-profit-score">→</span>
+                  </div>
+                  <div class="hero-profit-metrics">
+                    <span class="no-i18n">${escapeHtml(gpuShort)}</span>
+                    <span>·</span>
+                    <span class="tabular">${escapeHtml(dispShort)}</span>
+                  </div>
+                </button>`;
+              })()}
             </div>
           </section>
 
@@ -299,7 +323,8 @@ export function createGamesHubView(store) {
         });
 
         if (activeSubtab === "binds") renderBindsTab(pane, hub, () => { activeSubtab = "builder"; renderSubtab(); });
-        else if (activeSubtab === "optimization") renderOptimizationTab(pane, hub);
+        else if (activeSubtab === "optimization") renderOptimizationTab(pane, hub, () => { activeSubtab = "upgrade"; renderSubtab(); });
+        else if (activeSubtab === "upgrade") renderUpgradeTab(pane, hub);
         else if (activeSubtab === "builder") renderConfigBuilderTab(pane, hub, () => { activeSubtab = "optimization"; renderSubtab(); });
         else renderProsTab(pane, hub);
       }
@@ -309,6 +334,11 @@ export function createGamesHubView(store) {
           activeSubtab = btn.dataset.tab;
           renderSubtab();
         });
+      });
+
+      root.querySelector("#btn-hero-open-opt")?.addEventListener("click", () => {
+        activeSubtab = "optimization";
+        renderSubtab();
       });
 
       renderSubtab();
@@ -442,35 +472,177 @@ export function createGamesHubView(store) {
       drawBinds();
     }
 
-    function renderOptimizationTab(pane, hub) {
+    function renderUpgradeTab(pane, hub) {
+      let loading = false;
+      let plan = null;
+      let hw = store.hardware || null;
+      let errorMsg = "";
+
+      function draw() {
+        const bottleneck = hw?.summary?.bottleneck_label || "";
+        const recs = Array.isArray(hw?.recommendations) ? hw.recommendations : [];
+        pane.innerHTML = `
+          <div class="stack-lg">
+            <section class="card">
+              <div class="card-header" style="margin-bottom:12px">
+                <div>
+                  <h3 class="card-title">Помощник по апгрейду ПК для ${escapeHtml(hub.name)}</h3>
+                  <div class="card-caption">Совместимые с вашей платформой улучшения, которые дадут реальный профит именно в ${escapeHtml(hub.name)}</div>
+                </div>
+                <div class="btn-row" style="align-items:center">
+                  ${bottleneck ? `<span class="tag-chip">${escapeHtml(bottleneck)}</span>` : ""}
+                  <button type="button" class="btn btn-ghost btn-sm" id="btn-game-upg-refresh" ${loading ? "disabled" : ""}>
+                    ${loading ? "Анализируем..." : "Обновить ПК"}
+                  </button>
+                </div>
+              </div>
+              ${errorMsg ? `<div class="alert alert-warn" style="margin-bottom:10px">${escapeHtml(errorMsg)}</div>` : ""}
+              ${
+                loading && !plan
+                  ? `<div class="empty-state">Рассчитываем план апгрейда ПК для ${escapeHtml(hub.name)}...</div>`
+                  : plan
+                    ? renderUpgradeAdvisorHtml(plan)
+                    : `<div class="empty-state">Не удалось загрузить рекомендации по апгрейду.</div>`
+              }
+            </section>
+
+            <section class="card">
+              <div class="card-header" style="margin-bottom:12px">
+                <div>
+                  <h3 class="card-title">Комплектующие, частоты и тайминги вашего ПК</h3>
+                  <div class="card-caption">Реальные данные CPU, GPU/VRAM, планок ОЗУ (SMBIOS), XMP/каналов и монитора</div>
+                </div>
+              </div>
+              ${
+                hw
+                  ? `
+                    ${renderHardwareSpecsGrid(hw)}
+                    ${
+                      recs.length
+                        ? `
+                          <div style="margin-top:14px">
+                            <div class="audit-section-title">Рекомендации по железу, частотам и таймингам (${recs.length})</div>
+                            ${renderHardwareRecsList(recs)}
+                          </div>
+                        `
+                        : ""
+                    }
+                  `
+                  : `<div class="empty-state">Считываем параметры комплектующих...</div>`
+              }
+            </section>
+          </div>
+        `;
+        pane.querySelector("#btn-game-upg-refresh")?.addEventListener("click", () => load(true));
+      }
+
+      async function load(force = false) {
+        loading = true;
+        errorMsg = "";
+        draw();
+        try {
+          const [hwRes, planRes] = await Promise.all([
+            force || !hw ? api.getHardwareProfile(force) : Promise.resolve(hw),
+            api.getUpgradeAdvisor(hub.id, force),
+          ]);
+          hw = hwRes;
+          store.hardware = hwRes;
+          plan = planRes;
+        } catch (err) {
+          errorMsg = err.message || "Ошибка расчёта плана апгрейда.";
+          showToast(errorMsg);
+        } finally {
+          loading = false;
+          if (!disposed) draw();
+        }
+      }
+
+      load(false);
+    }
+
+    function renderOptimizationTab(pane, hub, openUpgradeTab) {
       const settings = hub.graphics_settings || [];
       const tips = hub.optimization_tips || [];
       let selectedProfile = "esports";
       let latestStatus = null;
 
+      const profit = hub.profit || null;
+
       pane.innerHTML = `
         <div class="stack-lg">
+          <!-- Post-Apply Per-PC FPS Gain Report (shown after applying settings) -->
+          <section class="card hidden" id="post-apply-fps-card">
+            <div class="card-header" style="margin-bottom:12px">
+              <div>
+                <h3 class="card-title" id="post-apply-fps-title">Прирост FPS на вашем ПК после настройки (${escapeHtml(hub.name)})</h3>
+                <div class="card-caption" id="post-apply-fps-sub">Расчёт до и после относительно ваших комплектующих и реально изменённых параметров конфига</div>
+              </div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-post-apply-upgrade">Апгрейд ПК →</button>
+              </div>
+            </div>
+            <div id="post-apply-fps-body"></div>
+          </section>
+
+          <!-- Live Audit of User's Current Game Settings + Recommendations -->
+          <section class="card" id="game-audit-card">
+            <div class="card-header" style="margin-bottom:12px">
+              <div>
+                <h3 class="card-title">Оценка ваших текущих настроек (${escapeHtml(hub.name)})</h3>
+                <div class="card-caption" id="game-audit-caption">Анализируем реальный файл конфигурации игры на этом ПК...</div>
+              </div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-audit-refresh">Перепроверить</button>
+                <button type="button" class="btn btn-primary btn-sm hidden" id="btn-audit-fix-all">Исправить всё</button>
+              </div>
+            </div>
+            <div id="game-audit-body">
+              <div class="empty-state">Читаем текущие параметры конфигурации...</div>
+            </div>
+          </section>
+
+          <!-- Real Per-PC Hardware Analysis, Frequencies, Timings & Recommendations -->
+          <section class="card" id="pc-hardware-card">
+            <div class="card-header" style="margin-bottom:12px">
+              <div>
+                <h3 class="card-title">Анализ вашего ПК для ${escapeHtml(hub.name)}</h3>
+                <div class="card-caption" id="pc-hw-caption">Определяем процессор, видеокарту, VRAM, частоты ОЗУ и тайминги системы...</div>
+              </div>
+              <div class="btn-row">
+                <span class="tag-chip hidden" id="pc-hw-bottleneck"></span>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-open-game-upgrade">Помощник апгрейда →</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-hw-refresh">Обновить ПК</button>
+              </div>
+            </div>
+            <div id="pc-hw-body">
+              <div class="empty-state">Считываем параметры комплектующих...</div>
+            </div>
+          </section>
+
           <!-- One-Click 4-Tier Auto-Optimization Card -->
           <section class="card" id="auto-opt-card">
             <div class="card-header" style="margin-bottom:14px">
               <div style="display:flex;align-items:center;gap:12px">
                 <span class="status-dot warn" id="auto-opt-dot"></span>
                 <div>
-                  <h3 class="card-title">Автоматическая оптимизация ${escapeHtml(hub.name)} ${!isPro(store) ? proBadgeHtml() : ""}</h3>
+                  <h3 class="card-title">Автоматическая оптимизация ${escapeHtml(hub.name)}</h3>
                   <div class="card-caption" id="auto-opt-status-text">Поиск файлов конфигурации на компьютере...</div>
                 </div>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap">
                 <button type="button" class="btn btn-ghost btn-sm hidden" id="btn-restore-opt">Откатить бэкап</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="btn-pick-opt">Выбрать файл вручную</button>
-                <button type="button" class="btn ${isPro(store) ? "btn-primary" : "btn-pro"} btn-sm" id="btn-run-auto-opt">
-                  ${isPro(store) ? "Применить пресет" : "★ Открыть в PRO"}
+                <button type="button" class="btn btn-primary btn-sm" id="btn-run-auto-opt">
+                  Применить пресет
                 </button>
               </div>
             </div>
 
             <!-- 4 PC Tier Cards -->
             <div class="tier-grid" id="opt-tier-grid"></div>
+
+            <!-- Live Per-PC FPS Projection for Selected Tier -->
+            <div id="opt-fps-projection" style="margin-bottom:12px"></div>
 
             <!-- Selected Tier Live Preview -->
             <div class="tier-preview-grid" id="opt-tier-preview"></div>
@@ -562,14 +734,8 @@ export function createGamesHubView(store) {
               ${tips.map((tip) => `<li>${escapeHtml(tip)}</li>`).join("")}
             </ul>
           </section>
-
-          ${renderAdBannerHtml(store, "main_leaderboard")}
         </div>
       `;
-
-      bindAdBanners(pane, store, () =>
-        openProUpgradeModal(store, { onActivated: () => renderOptimizationTab(pane, hub) })
-      );
 
       const dotEl = pane.querySelector("#auto-opt-dot");
       const statusTextEl = pane.querySelector("#auto-opt-status-text");
@@ -586,7 +752,262 @@ export function createGamesHubView(store) {
       const pickCfgDirBtn = pane.querySelector("#btn-pick-cfg-dir");
       const resetCfgDirBtn = pane.querySelector("#btn-reset-cfg-dir");
       const openCfgDirBtn = pane.querySelector("#btn-open-cfg-dir");
+      const auditBodyEl = pane.querySelector("#game-audit-body");
+      const auditCaptionEl = pane.querySelector("#game-audit-caption");
+      const auditFixAllBtn = pane.querySelector("#btn-audit-fix-all");
+      const auditRefreshBtn = pane.querySelector("#btn-audit-refresh");
+      const hwBodyEl = pane.querySelector("#pc-hw-body");
+      const hwCaptionEl = pane.querySelector("#pc-hw-caption");
+      const hwBottleneckEl = pane.querySelector("#pc-hw-bottleneck");
+      const hwRefreshBtn = pane.querySelector("#btn-hw-refresh");
+      const postApplyCardEl = pane.querySelector("#post-apply-fps-card");
+      const postApplyTitleEl = pane.querySelector("#post-apply-fps-title");
+      const postApplyBodyEl = pane.querySelector("#post-apply-fps-body");
+      const optFpsProjEl = pane.querySelector("#opt-fps-projection");
       let currentConfigDir = hub.config_path || "";
+
+      function paintPostApplyReport(report) {
+        if (!postApplyCardEl || !postApplyBodyEl) return;
+        if (!report) {
+          postApplyCardEl.classList.add("hidden");
+          postApplyBodyEl.innerHTML = "";
+          return;
+        }
+        postApplyCardEl.classList.remove("hidden");
+        if (postApplyTitleEl) {
+          const profLbl = report.profile_label ? ` · профиль «${report.profile_label}»` : "";
+          postApplyTitleEl.textContent = `Прирост FPS на вашем ПК после настройки (${hub.name}${profLbl})`;
+        }
+        postApplyBodyEl.innerHTML = renderFpsGainReportHtml(report, { isApplied: true });
+      }
+
+      pane.querySelector("#btn-post-apply-upgrade")?.addEventListener("click", () => {
+        if (typeof openUpgradeTab === "function") openUpgradeTab();
+      });
+
+      function paintHardwareCard(st) {
+        const hw = st?.hardware || store.hardware;
+        const rec = st?.hardware_recommendation;
+        if (!hwBodyEl || !hw) return;
+        store.hardware = hw;
+
+        if (hwBottleneckEl) {
+          const bLabel = rec?.bottleneck_label || hw.summary?.bottleneck_label || "";
+          hwBottleneckEl.textContent = bLabel;
+          hwBottleneckEl.classList.toggle("hidden", !bLabel);
+        }
+        if (hwCaptionEl) {
+          hwCaptionEl.textContent =
+            rec?.reason ||
+            "Настройки и рекомендации рассчитываются индивидуально под ваши комплектующие, VRAM, частоты ОЗУ и монитор.";
+        }
+
+        const gameTips = Array.isArray(rec?.game_tips) ? rec.game_tips : [];
+        const tipsHtml = gameTips.length
+          ? `
+            <div class="hw-game-tips">
+              <div class="audit-section-title">Рекомендации под ${escapeHtml(hub.name)} для вашего ПК</div>
+              <div class="profit-wins-list">
+                ${gameTips
+                  .map((t) => `<div class="profit-win-item"><span class="profit-win-dot">•</span><span>${escapeHtml(t)}</span></div>`)
+                  .join("")}
+              </div>
+            </div>
+          `
+          : "";
+
+        const auditNoteHtml = rec?.audit_note
+          ? `<div class="alert alert-info" style="margin-top:10px">${escapeHtml(rec.audit_note)}</div>`
+          : "";
+
+        const hwRecs = Array.isArray(hw.recommendations) ? hw.recommendations : [];
+        const recsSectionHtml = hwRecs.length
+          ? `
+            <div style="margin-top:14px">
+              <div class="audit-section-title">Проверка комплектующих, частот и таймингов (${hwRecs.length})</div>
+              ${renderHardwareRecsList(hwRecs)}
+            </div>
+          `
+          : "";
+
+        const upgradeSectionHtml = rec?.upgrade_plan
+          ? `
+            <div style="margin-top:16px">
+              <div class="audit-section-title">Помощник по апгрейду ПК для ${escapeHtml(hub.name)}</div>
+              ${renderUpgradeAdvisorHtml(rec.upgrade_plan)}
+            </div>
+          `
+          : "";
+
+        hwBodyEl.innerHTML = `
+          ${renderHardwareSpecsGrid(hw)}
+          ${auditNoteHtml}
+          ${tipsHtml}
+          ${recsSectionHtml}
+          ${upgradeSectionHtml}
+        `;
+      }
+
+      pane.querySelector("#btn-open-game-upgrade")?.addEventListener("click", () => {
+        if (typeof openUpgradeTab === "function") openUpgradeTab();
+      });
+
+      hwRefreshBtn?.addEventListener("click", async () => {
+        hwRefreshBtn.disabled = true;
+        try {
+          store.hardware = await api.getHardwareProfile(true);
+          await loadOptStatus();
+          showToast("Анализ комплектующих обновлён");
+        } catch (err) {
+          showToast(err.message);
+        } finally {
+          hwRefreshBtn.disabled = false;
+        }
+      });
+
+      function paintAuditCard(st) {
+        const audit = st?.audit;
+        if (!auditBodyEl || !audit) return;
+
+        if (!audit.has_config) {
+          auditCaptionEl.textContent = "Текущий конфиг не найден — укажите папку игры, чтобы увидеть оценку и рекомендации";
+          auditFixAllBtn?.classList.add("hidden");
+          auditBodyEl.innerHTML = `
+            <div class="audit-empty-banner">
+              <div>
+                <div style="font-weight:700;margin-bottom:4px">Оценка пока недоступна</div>
+                <div class="card-caption">${escapeHtml(audit.verdict)}</div>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-audit-pick-dir">Выбрать папку конфига</button>
+            </div>
+          `;
+          auditBodyEl.querySelector("#btn-audit-pick-dir")?.addEventListener("click", () => {
+            pickCfgDirBtn?.click();
+          });
+          return;
+        }
+
+        const gradeCls =
+          audit.status === "ok" ? "ok" : audit.status === "bad" ? "bad" : "warn";
+        auditCaptionEl.textContent = audit.verdict;
+        const hasIssues = (audit.issues_count || 0) > 0;
+        if (auditFixAllBtn) {
+          const recId = st?.hardware_recommendation?.recommended_profile || "esports";
+          const recMeta = (st?.profiles || []).find((p) => p.id === recId);
+          auditFixAllBtn.classList.toggle("hidden", !hasIssues);
+          auditFixAllBtn.textContent = recMeta
+            ? `Применить «${recMeta.label}»`
+            : "Исправить настройки";
+        }
+
+        const recsHtml = hasIssues
+          ? `
+            <div class="audit-section-title">Рекомендации — что стоит исправить (${audit.issues_count})</div>
+            <div class="audit-rec-list">
+              ${(audit.recommendations || [])
+                .map(
+                  (rec) => `
+                <div class="audit-rec-item sev-${escapeHtml(rec.severity)}">
+                  <div class="audit-rec-top">
+                    <div class="audit-rec-head">
+                      <span class="audit-sev-pill sev-${escapeHtml(rec.severity)}">${rec.severity === "critical" ? "Критично" : "Улучшить"}</span>
+                      <strong class="audit-rec-title">${escapeHtml(rec.label)}</strong>
+                    </div>
+                    <div class="audit-rec-chips">
+                      <span class="tag-chip">${escapeHtml(rec.impact)}</span>
+                      <span class="tweak-pill impact">${escapeHtml(rec.estimated_gain)}</span>
+                    </div>
+                  </div>
+                  <div class="audit-diff-row">
+                    <span class="audit-val-cur">Сейчас: <strong>${escapeHtml(rec.current)}</strong></span>
+                    <span class="audit-arrow">→</span>
+                    <span class="audit-val-rec">Рекомендуется: <strong>${escapeHtml(rec.recommended)}</strong></span>
+                  </div>
+                  <div class="audit-rec-reason">${escapeHtml(rec.reason)}</div>
+                </div>`
+                )
+                .join("")}
+            </div>
+          `
+          : `
+            <div class="tweaks-banner admin-ok" style="margin-top:4px">
+              <div class="tweaks-banner-left">
+                <span class="status-dot ok"></span>
+                <div>
+                  <div style="font-weight:700">Все проверенные настройки уже оптимальны!</div>
+                  <div class="card-caption">Критических потерь FPS или лишнего Input Lag в вашем конфиге не обнаружено.</div>
+                </div>
+              </div>
+            </div>
+          `;
+
+        const passedHtml = (audit.passed_checks || []).length
+          ? `
+            <div class="audit-passed-wrap">
+              <div class="audit-section-title">Уже настроено правильно (${audit.passed_checks.length})</div>
+              <div class="audit-passed-grid">
+                ${audit.passed_checks
+                  .map(
+                    (p) => `
+                  <span class="audit-passed-chip">
+                    <span class="audit-passed-check">✓</span>
+                    <span>${escapeHtml(p.label)}:</span>
+                    <strong>${escapeHtml(p.current)}</strong>
+                  </span>`
+                  )
+                  .join("")}
+              </div>
+            </div>
+          `
+          : "";
+
+        auditBodyEl.innerHTML = `
+          <div class="audit-summary-bar">
+            <div class="audit-grade-box status-${gradeCls}">
+              <div class="audit-grade-letter no-i18n">${escapeHtml(audit.grade || "—")}</div>
+              <div>
+                <div class="audit-score-val tabular">${audit.score}%</div>
+                <div class="audit-score-sub">Оценка настроек</div>
+              </div>
+            </div>
+            <div class="audit-kpi-grid">
+              <div class="audit-kpi">
+                <span class="audit-kpi-label">Оптимально</span>
+                <strong class="tabular">${audit.ok_count} / ${audit.total_checks}</strong>
+              </div>
+              <div class="audit-kpi">
+                <span class="audit-kpi-label">Нужно исправить</span>
+                <strong class="tabular ${hasIssues ? "is-warn" : "is-ok"}">${audit.issues_count}</strong>
+              </div>
+              <div class="audit-kpi">
+                <span class="audit-kpi-label">Потенциал после фикса</span>
+                <strong class="tabular" style="color:var(--accent)">${escapeHtml(audit.potential_fps_gain)}</strong>
+              </div>
+            </div>
+          </div>
+          ${recsHtml}
+          ${passedHtml}
+          <div class="card-caption no-i18n" style="margin-top:8px;font-family:var(--font-mono);font-size:11px;word-break:break-all;opacity:0.75">
+            ${escapeHtml(audit.audited_file || "")}
+          </div>
+        `;
+      }
+
+      auditRefreshBtn?.addEventListener("click", async () => {
+        auditRefreshBtn.disabled = true;
+        try {
+          await loadOptStatus();
+          showToast("Анализ настроек обновлён");
+        } finally {
+          auditRefreshBtn.disabled = false;
+        }
+      });
+
+      auditFixAllBtn?.addEventListener("click", () => {
+        selectedProfile = latestStatus?.hardware_recommendation?.recommended_profile || "esports";
+        paintProfileDetails();
+        runBtn?.click();
+      });
 
       function paintProfileDetails() {
         if (!latestStatus?.profiles?.length) return;
@@ -596,13 +1017,22 @@ export function createGamesHubView(store) {
         tierGridEl.innerHTML = profiles
           .map((p) => {
             const isApplied = latestStatus.last_applied_profile === p.id;
+            const isRec = Boolean(p.recommended);
+            const fitCls = p.tier_fit ? `fit-${escapeHtml(p.tier_fit)}` : "";
+            const badgeText = isApplied
+              ? "Применён"
+              : isRec
+              ? "Для вашего ПК"
+              : p.badge;
             return `
-              <button type="button" class="tier-card ${p.id === activeProf.id ? "active" : ""}" data-tier="${escapeHtml(p.id)}">
+              <button type="button" class="tier-card ${p.id === activeProf.id ? "active" : ""} ${isRec ? "is-recommended" : ""}" data-tier="${escapeHtml(p.id)}">
                 <div class="tier-card-top">
                   <span class="tier-title">${escapeHtml(p.label)}</span>
-                  <span class="tier-badge">${escapeHtml(isApplied ? "Применён" : p.badge)}</span>
+                  <span class="tier-badge">${escapeHtml(badgeText)}</span>
                 </div>
-                <div class="tier-desc">${escapeHtml(p.description)}</div>
+                ${p.fps_label ? `<div class="tier-fps-chip tabular">${escapeHtml(p.fps_label)}</div>` : ""}
+                ${p.profit_tag ? `<div class="tier-profit-tag ${fitCls}">${escapeHtml(p.profit_tag)}</div>` : ""}
+                <div class="tier-desc">${escapeHtml(p.tier_note || p.description)}</div>
               </button>
             `;
           })
@@ -615,6 +1045,13 @@ export function createGamesHubView(store) {
           });
         });
 
+        if (optFpsProjEl) {
+          const est = latestStatus?.hardware_recommendation?.fps_estimate;
+          optFpsProjEl.innerHTML = est
+            ? renderFpsGainReportHtml(est, { isApplied: false, selectedTierId: activeProf.id })
+            : "";
+        }
+
         tierPreviewEl.innerHTML = (activeProf.preview || [])
           .map(
             (row) => `
@@ -626,14 +1063,18 @@ export function createGamesHubView(store) {
           .join("");
 
         summaryEl.textContent = `Выбран профиль «${activeProf.label}»: ${activeProf.summary} Перед записью автоматически сохраняется бэкап.`;
-        runBtn.textContent = isPro(store) ? `Применить «${activeProf.label}»` : "★ Открыть в PRO";
+        runBtn.textContent = `Применить «${activeProf.label}»`;
       }
 
       function paintStatus(st) {
         if (!st) return;
         latestStatus = st;
-        if (st.last_applied_profile && !pane.dataset.userPickedTier) {
-          selectedProfile = st.last_applied_profile;
+        if (!pane.dataset.userPickedTier) {
+          if (st.last_applied_profile) {
+            selectedProfile = st.last_applied_profile;
+          } else if (st.hardware_recommendation?.recommended_profile) {
+            selectedProfile = st.hardware_recommendation.recommended_profile;
+          }
         }
         dotEl.className = `status-dot ${st.detected ? "ok" : "warn"}`;
         if (st.detected) {
@@ -644,7 +1085,7 @@ export function createGamesHubView(store) {
         } else {
           statusTextEl.textContent = "Конфиг не найден — укажите папку конфига ниже, выберите файл вручную или запустите игру один раз";
           filesEl.textContent = "";
-          runBtn.disabled = isPro(store);
+          runBtn.disabled = true;
         }
         restoreBtn.classList.toggle("hidden", !st.has_backup);
 
@@ -674,6 +1115,9 @@ export function createGamesHubView(store) {
         }
         openCfgDirBtn.disabled = !st.config_dir_exists;
 
+        paintPostApplyReport(st.last_apply_report || null);
+        paintAuditCard(st);
+        paintHardwareCard(st);
         paintProfileDetails();
       }
 
@@ -687,13 +1131,6 @@ export function createGamesHubView(store) {
       }
 
       runBtn.addEventListener("click", async () => {
-        if (!isPro(store)) {
-          openProUpgradeModal(store, {
-            featureId: "game_optimizer",
-            onActivated: () => renderOptimizationTab(pane, hub),
-          });
-          return;
-        }
         pane.dataset.userPickedTier = "1";
         runBtn.disabled = true;
         runBtn.textContent = "Применяем...";
@@ -701,10 +1138,17 @@ export function createGamesHubView(store) {
         try {
           const res = await api.autoOptimizeGame(hub.id, selectedProfile);
           paintStatus(res.status);
-          showToast(`Применён профиль «${res.profile_label}» (параметров: ${res.applied_settings})`);
+          if (res.fps_report) {
+            paintPostApplyReport(res.fps_report);
+            postApplyCardEl?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+          const dFps = Number(res.fps_report?.delta_fps || 0);
+          const dPct = Number(res.fps_report?.delta_pct || 0);
+          const gainSuffix = dFps > 0 ? ` · расчётный прирост: +${dFps} FPS (+${dPct}%)` : "";
+          showToast(`Применён профиль «${res.profile_label}» (параметров: ${res.applied_settings})${gainSuffix}`);
         } catch (err) {
           applyError = err?.message || "Не удалось применить конфиг";
-          handleProError(err, store, () => renderOptimizationTab(pane, hub));
+          showToast(applyError);
         } finally {
           await loadOptStatus();
           if (applyError) {
@@ -721,21 +1165,21 @@ export function createGamesHubView(store) {
       });
 
       pickBtn.addEventListener("click", async () => {
-        if (!isPro(store)) {
-          openProUpgradeModal(store, {
-            featureId: "game_optimizer",
-            onActivated: () => renderOptimizationTab(pane, hub),
-          });
-          return;
-        }
         pane.dataset.userPickedTier = "1";
         try {
           const res = await api.pickAndOptimizeGame(hub.id, selectedProfile);
           if (res.cancelled) return;
           paintStatus(res.status);
-          showToast(`Применён «${res.profile_label}» в выбранный файл (параметров: ${res.applied_settings})`);
+          if (res.fps_report) {
+            paintPostApplyReport(res.fps_report);
+            postApplyCardEl?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+          const dFps = Number(res.fps_report?.delta_fps || 0);
+          const dPct = Number(res.fps_report?.delta_pct || 0);
+          const gainSuffix = dFps > 0 ? ` · расчётный прирост: +${dFps} FPS (+${dPct}%)` : "";
+          showToast(`Применён «${res.profile_label}» в выбранный файл (параметров: ${res.applied_settings})${gainSuffix}`);
         } catch (err) {
-          handleProError(err, store, () => renderOptimizationTab(pane, hub));
+          showToast(err.message);
         }
       });
 
@@ -746,7 +1190,7 @@ export function createGamesHubView(store) {
           paintStatus(res.status);
           showToast(`Оригинальные настройки восстановлены (файлов: ${res.restored_files.length})`);
         } catch (err) {
-          handleProError(err, store, () => renderOptimizationTab(pane, hub));
+          showToast(err.message);
         } finally {
           restoreBtn.disabled = false;
         }
@@ -1406,7 +1850,7 @@ export function createGamesHubView(store) {
             <span>Биндов в сборке: <strong class="tabular">${escapeHtml(lastBuilt.binds_count)}</strong></span>
             ${active.is_reference_only ? `<span class="tag-chip muted">Только памятка (экспорт)</span>` : ""}
           `;
-          previewEl.textContent = active.content || "";
+          previewEl.textContent = translateConfigComments(active.content || "");
 
           if (lastBuilt.launch_options) {
             launchWrap.classList.remove("hidden");

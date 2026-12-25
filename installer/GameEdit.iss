@@ -55,7 +55,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [InstallDelete]
 ; Clean previous PyInstaller runtime files on upgrade so stale DLLs/assets never conflict;
-; user profiles, crosshairs, OAuth tokens & PRO license live in %APPDATA%\GameEdit and stay untouched.
+; user profiles, crosshairs, FPS overlay & local settings live in %APPDATA%\GameEdit and stay untouched.
 Type: filesandordirs; Name: "{app}\_internal"
 Type: files; Name: "{app}\GameEdit.exe.ge_bak"
 Type: files; Name: "{app}\GameEdit.exe.config.ge_bak"
@@ -117,7 +117,7 @@ begin
       WizardForm.WelcomeLabel2.Caption :=
         'На этом компьютере уже установлена версия {#MyAppName} ' + OldVer + '.' + #13#10 + #13#10 +
         'Установщик автоматически обновит программу в текущей папке. ' +
-        'Все ваши профили сенсы, прицелы, аккаунт Google и PRO-лицензия полностью сохранятся.' + #13#10 + #13#10 +
+        'Все ваши профили сенсы, прицелы, настройки оверлея и темы полностью сохранятся.' + #13#10 + #13#10 +
         'Нажмите «Далее», чтобы продолжить обновление.';
     end
     else
@@ -126,7 +126,7 @@ begin
       WizardForm.WelcomeLabel2.Caption :=
         '{#MyAppName} v' + OldVer + ' is already installed on this computer.' + #13#10 + #13#10 +
         'Setup will update the existing installation in place. ' +
-        'All profiles, saved crosshairs, Google accounts, and PRO licenses will be preserved.' + #13#10 + #13#10 +
+        'All profiles, saved crosshairs, overlay settings, and custom themes will be preserved.' + #13#10 + #13#10 +
         'Click Next to continue.';
     end;
   end;

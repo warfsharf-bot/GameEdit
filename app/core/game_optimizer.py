@@ -26,6 +26,8 @@ from pathlib import Path
 from typing import Any, Literal
 
 from app.config import CONFIG
+from app.core.game_audit import audit_game_config, get_game_profit_profile
+from app.core.hardware_profiler import HardwareProfilerService, estimate_fps_for_pc, recommend_for_game
 from app.core.security import atomic_write_text, validate_game_config_dir, validate_game_config_path
 
 try:
@@ -52,7 +54,7 @@ PROFILE_META: tuple[dict[str, str], ...] = (
         "id": "high",
         "label": "Мощный ПК",
         "badge": "Качество + 0 Lag",
-        "description": "Высокая чёткость и детализация без V-Sync и с включённым NVIDIA Reflex.",
+        "description": "Высокая чёткость и детализация без V-Sync и с режимом низкой задержки GPU.",
     },
     {
         "id": "esports",
@@ -836,6 +838,31 @@ GAME_OPT_SPECS: dict[str, dict[str, Any]] = {
             },
         },
     },
+    "dbd": {
+        "format": "ini",
+        "profiles": {
+            "low": {
+                "summary": "Слабый ПК: рендер 80%, все группы UE5 на 0 (максимальная яркость и видимость следов), 120 FPS, V-Sync выкл.",
+                "preview": [("Масштаб рендера", "80%", "FPS++"), ("Тени / Постобработка / Эффекты", "Низкое (0)", "Видимость"), ("FPS Limit / V-Sync", "120 / Выкл", "Input Lag")],
+                "data": _ue_scalability("80.000000", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "/Script/DeadByDaylight.DBDGameUserSettings", {"bUseVSync": "False", "FrameRateLimit": "120.000000", "FPSLimit": "120", "AutoQuality": "False"}),
+            },
+            "medium": {
+                "summary": "Средний ПК: 100% рендер, средние текстуры и дальность, низкие тени и эффекты, 120 FPS, V-Sync выкл.",
+                "preview": [("Масштаб рендера", "100%", "Чёткость"), ("Текстуры / Дальность", "Среднее", "Баланс"), ("Тени / Постобработка", "Низкое", "Видимость"), ("FPS Limit / V-Sync", "120 / Выкл", "Input Lag")],
+                "data": _ue_scalability("100.000000", "1", "1", "0", "0", "0", "0", "1", "0", "0", "1", "/Script/DeadByDaylight.DBDGameUserSettings", {"bUseVSync": "False", "FrameRateLimit": "120.000000", "FPSLimit": "120", "AutoQuality": "False"}),
+            },
+            "high": {
+                "summary": "Мощный ПК: 100% натив, высокие текстуры/модели/свет, 120 FPS без V-Sync.",
+                "preview": [("Масштаб рендера", "100%", "Качество"), ("Текстуры / Дальность / Эффекты", "Высокое", "Качество"), ("FPS Limit / V-Sync", "120 / Выкл", "Input Lag")],
+                "data": _ue_scalability("100.000000", "2", "2", "2", "1", "1", "1", "2", "2", "1", "2", "/Script/DeadByDaylight.DBDGameUserSettings", {"bUseVSync": "False", "FrameRateLimit": "120.000000", "FPSLimit": "120", "AutoQuality": "False"}),
+            },
+            "esports": {
+                "summary": "Турнирный стандарт DbD: Low-тени и Low-постобработка (светлые карты и чёткие следы), 100% натив, 120 FPS, V-Sync выкл.",
+                "preview": [("Тени / Постобработка / Листва", "Низкое (светлее карты)", "Видимость"), ("Масштаб / Текстуры", "100% / Среднее", "Чёткость"), ("FPS Limit / V-Sync", "120 / Выкл", "Input Lag")],
+                "data": _ue_scalability("100.000000", "1", "0", "0", "0", "0", "0", "1", "0", "0", "0", "/Script/DeadByDaylight.DBDGameUserSettings", {"bUseVSync": "False", "FrameRateLimit": "120.000000", "FPSLimit": "120", "AutoQuality": "False"}),
+            },
+        },
+    },
 }
 
 
@@ -845,6 +872,7 @@ _STEAM_APP_IDS: dict[str, tuple[str, ...]] = {
     "cs2": ("730",),
     "rust": ("252490",),
     "deadlock": ("1422450",),
+    "dbd": ("381210",),
 }
 
 # If a user selects the game's root installation folder instead of the exact config subfolder,
@@ -862,6 +890,7 @@ _GAME_SUBDIR_HINTS: dict[str, tuple[tuple[str, ...], ...]] = {
     "warzone": (("players",),),
     "apex": (("local",),),
     "tarkov": (("Settings",),),
+    "dbd": (("Saved", "Config", "WindowsClient"), ("Saved", "Config", "WindowsNoEditor")),
 }
 
 
@@ -1043,13 +1072,35 @@ def _resolve_chosen_dir(game_id: str, chosen_dir: Path) -> Path:
     return chosen_dir
 
 
+def _adapt_text_for_gpu_vendor(text: str, gpu_vendor: str) -> str:
+    if gpu_vendor == "AMD":
+        text = text.replace("NVIDIA Reflex On+Boost", "AMD Anti-Lag (в Adrenalin)")
+        text = text.replace("Reflex On+Boost", "AMD Anti-Lag (в Adrenalin)")
+        text = text.replace("NVIDIA Reflex", "AMD Anti-Lag (в драйвере)")
+        text = text.replace("Reflex", "AMD Anti-Lag")
+        text = text.replace("Вкл+Ускорение", "Вкл (в Adrenalin)")
+        text = text.replace("On+Boost", "Вкл (в Adrenalin)")
+    elif gpu_vendor == "Intel":
+        text = text.replace("NVIDIA Reflex On+Boost", "Intel Low Latency")
+        text = text.replace("Reflex On+Boost", "Intel Low Latency")
+        text = text.replace("NVIDIA Reflex", "Intel Low Latency")
+        text = text.replace("Reflex", "Low Latency")
+    return text
+
+
 class GameAutoOptimizer:
     """Detects game config files, supports custom per-game config folders, applies 4-tier optimizations, and manages backups."""
 
-    def __init__(self, backup_root: Path | None = None, paths_file: Path | None = None) -> None:
+    def __init__(
+        self,
+        backup_root: Path | None = None,
+        paths_file: Path | None = None,
+        hardware_profiler: HardwareProfilerService | None = None,
+    ) -> None:
         self._backup_root = backup_root or (CONFIG.user_data_dir / "backups")
         self._backup_root.mkdir(parents=True, exist_ok=True)
         self._paths_file = paths_file or (self._backup_root.parent / "game_paths.json")
+        self._hw_profiler = hardware_profiler or HardwareProfilerService()
 
     def _load_custom_paths(self) -> dict[str, str]:
         if not self._paths_file.is_file():
@@ -1177,7 +1228,7 @@ class GameAutoOptimizer:
                     found.append(cand)
             return _dedupe_paths(found)
 
-        if game_id in ("fortnite", "pubg", "marvel_rivals", "the_finals"):
+        if game_id in ("fortnite", "pubg", "marvel_rivals", "the_finals", "dbd"):
             for cand in (
                 base_dir / "GameUserSettings.ini",
                 base_dir / "WindowsClient" / "GameUserSettings.ini",
@@ -1353,6 +1404,13 @@ class GameAutoOptimizer:
                     dirs.append(cand)
             return _dedupe_paths(dirs)
 
+        if game_id == "dbd":
+            for sub in ("WindowsClient", "WindowsNoEditor", "EGS"):
+                cand = local_app / "DeadByDaylight" / "Saved" / "Config" / sub
+                if cand.is_dir():
+                    dirs.append(cand)
+            return _dedupe_paths(dirs)
+
         if game_id == "deadlock":
             for inst in _find_steam_install_locations("deadlock"):
                 cfg_dir = inst / "game" / "citadel" / "cfg"
@@ -1490,6 +1548,13 @@ class GameAutoOptimizer:
                     found.append(cand)
             return _dedupe_paths(found)
 
+        if game_id == "dbd":
+            for sub in ("WindowsClient", "WindowsNoEditor", "EGS"):
+                cand = local_app / "DeadByDaylight" / "Saved" / "Config" / sub / "GameUserSettings.ini"
+                if cand.is_file():
+                    found.append(cand)
+            return _dedupe_paths(found)
+
         if game_id == "deadlock":
             for inst in _find_steam_install_locations("deadlock"):
                 cand = inst / "game" / "citadel" / "cfg" / "video.txt"
@@ -1571,16 +1636,51 @@ class GameAutoOptimizer:
         )
         manifest = self._load_manifest(game_id)
 
+        profit = get_game_profit_profile(game_id)
+        audit = audit_game_config(game_id, spec["format"], files)
+        hw = self._hw_profiler.get_profile()
+        hw_rec = recommend_for_game(hw, game_id, audit=audit)
+        gpu_vendor = str((hw.get("gpu") or {}).get("vendor") or "Other")
+        tier_assessments = hw_rec.get("tier_assessments") or {}
+        fps_est = hw_rec.get("fps_estimate") or {}
+        tier_fps_map = fps_est.get("tier_fps") or {}
+
+        # Replace generic audit gain string with PC-calibrated FPS gain estimate
+        if audit.get("has_config") and fps_est:
+            d_fps = int(fps_est.get("delta_fps") or 0)
+            d_pct = int(fps_est.get("delta_pct") or 0)
+            if d_fps > 2 and d_pct > 0:
+                audit["potential_fps_gain"] = f"+{d_fps} FPS (+{d_pct}%)"
+            elif int(audit.get("issues_count") or 0) > 0:
+                audit["potential_fps_gain"] = "−Input Lag / +Видимость"
+            else:
+                audit["potential_fps_gain"] = "Максимум для вашего ПК"
+
         profiles_payload: list[dict[str, Any]] = []
         for meta in PROFILE_META:
             pid = meta["id"]
             p_spec = spec["profiles"][pid]
+            assess = tier_assessments.get(pid) or {}
+            tfps = tier_fps_map.get(pid) or {}
             profiles_payload.append(
                 {
                     **meta,
-                    "summary": p_spec["summary"],
+                    "summary": _adapt_text_for_gpu_vendor(p_spec["summary"], gpu_vendor),
+                    "profit_tag": assess.get("tag", ""),
+                    "tier_fit": assess.get("fit", "good"),
+                    "tier_note": assess.get("note", ""),
+                    "recommended": pid == hw_rec.get("recommended_profile"),
+                    "fps_avg": tfps.get("avg_fps"),
+                    "fps_1low": tfps.get("low1_fps"),
+                    "fps_delta": tfps.get("delta_fps"),
+                    "fps_delta_pct": tfps.get("delta_pct"),
+                    "fps_label": tfps.get("label", ""),
                     "preview": [
-                        {"setting": s, "value": v, "impact": imp}
+                        {
+                            "setting": _adapt_text_for_gpu_vendor(s, gpu_vendor),
+                            "value": _adapt_text_for_gpu_vendor(v, gpu_vendor),
+                            "impact": imp,
+                        }
                         for (s, v, imp) in p_spec["preview"]
                     ],
                 }
@@ -1598,8 +1698,13 @@ class GameAutoOptimizer:
             "has_backup": manifest is not None and bool(manifest.get("files")),
             "backup_created_at": manifest.get("created_at") if manifest else None,
             "last_applied_profile": manifest.get("last_profile") if manifest else None,
+            "last_apply_report": manifest.get("last_apply_report") if manifest else None,
             "profiles": profiles_payload,
-            "summary": spec["profiles"]["esports"]["summary"],
+            "summary": _adapt_text_for_gpu_vendor(spec["profiles"]["esports"]["summary"], gpu_vendor),
+            "profit": profit,
+            "audit": audit,
+            "hardware": hw,
+            "hardware_recommendation": hw_rec,
         }
 
     def _backup_files(self, game_id: str, targets: list[Path], profile: str) -> None:
@@ -1640,6 +1745,18 @@ class GameAutoOptimizer:
             "last_profile": profile,
             "files": records,
         }
+        if existing_manifest and isinstance(existing_manifest.get("last_apply_report"), dict):
+            manifest["last_apply_report"] = existing_manifest["last_apply_report"]
+        atomic_write_text(
+            self._manifest_path(game_id),
+            json.dumps(manifest, ensure_ascii=False, indent=2),
+        )
+
+    def _save_apply_report(self, game_id: str, report: dict[str, Any]) -> None:
+        manifest = self._load_manifest(game_id)
+        if not manifest:
+            return
+        manifest["last_apply_report"] = report
         atomic_write_text(
             self._manifest_path(game_id),
             json.dumps(manifest, ensure_ascii=False, indent=2),
@@ -1710,6 +1827,9 @@ class GameAutoOptimizer:
                 "Убедитесь, что игра установлена и запускалась хотя бы раз, или выберите файл конфига вручную."
             )
 
+        spec = GAME_OPT_SPECS[game_id]
+        before_audit = audit_game_config(game_id, spec["format"], targets)
+
         try:
             self._backup_files(game_id, targets, profile=profile)
         except PermissionError as exc:
@@ -1732,15 +1852,34 @@ class GameAutoOptimizer:
             total_changes += changes
             touched.append(str(target))
 
-        status = self.get_status(game_id)
+        after_audit = audit_game_config(game_id, spec["format"], targets)
+        hw = self._hw_profiler.get_profile()
         profile_label = next(m["label"] for m in PROFILE_META if m["id"] == profile)
+        fps_report = estimate_fps_for_pc(
+            hw,
+            game_id,
+            profile=profile,
+            before_audit=before_audit,
+            after_audit=after_audit,
+            applied=True,
+        )
+        fps_report["profile_label"] = profile_label
+        fps_report["applied_settings"] = total_changes
+        fps_report["applied_at"] = datetime.now(timezone.utc).isoformat()
+        try:
+            self._save_apply_report(game_id, fps_report)
+        except OSError:
+            pass
+
+        status = self.get_status(game_id)
         return {
             "game_id": game_id,
             "profile": profile,
             "profile_label": profile_label,
             "applied_settings": total_changes,
             "modified_files": touched,
-            "summary": GAME_OPT_SPECS[game_id]["profiles"][profile]["summary"],
+            "summary": spec["profiles"][profile]["summary"],
+            "fps_report": fps_report,
             "status": status,
         }
 

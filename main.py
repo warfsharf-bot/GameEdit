@@ -24,14 +24,15 @@ from app.core.security import (
     sanitize_export_filename,
     sanitize_png_filename,
 )
+from app.core.single_instance import SingleInstanceGuard, focus_current_process_window
 from app.core.tray_service import Win32TrayIcon
 
-MAX_HTTP_BODY_BYTES = 8 * 1024 * 1024  # Allow up to 8 MB for base64 PNG card saves
+MAX_HTTP_BODY_BYTES = 12 * 1024 * 1024  # Allow up to 12 MB for PNG saves & FPS benchmark logs
 WEB_CSP = (
     "default-src 'self'; "
     "script-src 'self'; "
     "style-src 'self' 'unsafe-inline'; "
-    "img-src 'self' data: https://*.googleusercontent.com; "
+    "img-src 'self' data:; "
     "connect-src 'self'; "
     "font-src 'self'; "
     "object-src 'none'; "
@@ -41,19 +42,26 @@ WEB_CSP = (
 )
 
 
+def _needs_admin_elevation() -> bool:
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    from app.core.tweaks_engine import get_process_integrity_level
+
+    return not (
+        bool(ctypes.windll.shell32.IsUserAnAdmin())
+        or get_process_integrity_level() in ("low", "untrusted")
+    )
+
+
 def _ensure_admin_elevation() -> bool:
     """Relaunch with Windows UAC elevation if not already running as Administrator.
 
     Returns True if an elevated child process was spawned and the caller should exit.
     """
-    if sys.platform != "win32":
+    if not _needs_admin_elevation():
         return False
     import ctypes
-    from app.core.tweaks_engine import is_low_integrity_process
-
-    # Never relaunch if already an admin token or forced into Low Integrity (relaunch cannot escape folder MIC)
-    if bool(ctypes.windll.shell32.IsUserAnAdmin()) or is_low_integrity_process():
-        return False
 
     # Always pass --no-elevate to child so elevation can NEVER loop infinitely;
     # forward only strictly allowlisted CLI flags via subprocess.list2cmdline.
@@ -62,7 +70,7 @@ def _ensure_admin_elevation() -> bool:
     idx = 0
     while idx < len(raw_args):
         arg = raw_args[idx]
-        if arg in ("--debug", "--web"):
+        if arg in ("--debug", "--web", "--minimized"):
             child_args.append(arg)
         elif arg == "--port" and idx + 1 < len(raw_args):
             port_val = raw_args[idx + 1]
@@ -86,12 +94,24 @@ def _ensure_admin_elevation() -> bool:
     return rc > 32
 
 
-def run_desktop(debug: bool = False, *, no_elevate: bool = False) -> None:
+def run_desktop(debug: bool = False, *, no_elevate: bool = False, minimized: bool = False) -> None:
     import ctypes
     import webview
 
-    if not no_elevate and _ensure_admin_elevation():
+    # Prevent multiple simultaneous desktop instances: if GameEdit is already open
+    # (including minimized to system tray), restore & focus it and exit silently.
+    instance_guard = SingleInstanceGuard()
+    if not instance_guard.acquire():
+        instance_guard.signal_existing_instance(CONFIG.app_name)
         return
+
+    if not no_elevate and _needs_admin_elevation():
+        instance_guard.release()
+        if _ensure_admin_elevation():
+            return
+        if not instance_guard.acquire():
+            instance_guard.signal_existing_instance(CONFIG.app_name)
+            return
 
     if sys.platform == "win32":
         try:
@@ -102,6 +122,140 @@ def run_desktop(debug: bool = False, *, no_elevate: bool = False) -> None:
     window_ref: list[Any] = []
     tray_ref: list[Win32TrayIcon] = []
     force_exit = [False]
+    maximized_state = [False]
+    saved_normal_rect: list[tuple[int, int, int, int] | None] = [None]
+
+    def _get_hwnd() -> int:
+        if not window_ref:
+            return 0
+        try:
+            native = getattr(window_ref[0], "native", None)
+            if native is not None and hasattr(native, "Handle"):
+                return int(native.Handle.ToInt32())
+        except Exception:
+            pass
+        return 0
+
+    def _apply_dwm_corners() -> None:
+        if sys.platform != "win32":
+            return
+        hwnd = _get_hwnd()
+        if not hwnd:
+            return
+        try:
+            # Windows 11 rounded corners (DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2)
+            pref = ctypes.c_int(2)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(pref), ctypes.sizeof(pref))
+        except Exception:
+            pass
+
+    def _get_window_rect(hwnd: int) -> tuple[int, int, int, int] | None:
+        from ctypes import wintypes
+
+        rect = wintypes.RECT()
+        if ctypes.windll.user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+            return (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
+        return None
+
+    def _get_monitor_work_area(hwnd: int) -> tuple[int, int, int, int] | None:
+        from ctypes import wintypes
+
+        class _MONITORINFO(ctypes.Structure):
+            _fields_ = [
+                ("cbSize", wintypes.DWORD),
+                ("rcMonitor", wintypes.RECT),
+                ("rcWork", wintypes.RECT),
+                ("dwFlags", wintypes.DWORD),
+            ]
+
+        user32 = ctypes.windll.user32
+        hmon = user32.MonitorFromWindow(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
+        if not hmon:
+            return None
+        mi = _MONITORINFO()
+        mi.cbSize = ctypes.sizeof(_MONITORINFO)
+        if not user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+            return None
+        w = mi.rcWork
+        return (w.left, w.top, w.right - w.left, w.bottom - w.top)
+
+    def _set_window_pos_px(hwnd: int, x: int, y: int, w: int, h: int) -> None:
+        SWP_NOZORDER = 0x0004
+        SWP_NOACTIVATE = 0x0010
+        ctypes.windll.user32.SetWindowPos(hwnd, 0, int(x), int(y), int(w), int(h), SWP_NOZORDER | SWP_NOACTIVATE)
+
+    def window_minimize() -> dict[str, Any]:
+        if window_ref:
+            try:
+                window_ref[0].minimize()
+            except Exception:
+                pass
+        return {"minimized": True}
+
+    def window_toggle_maximize() -> dict[str, Any]:
+        if not window_ref:
+            return {"maximized": False}
+        hwnd = _get_hwnd()
+        if sys.platform == "win32" and hwnd:
+            if not maximized_state[0]:
+                cur = _get_window_rect(hwnd)
+                if cur:
+                    saved_normal_rect[0] = cur
+                work = _get_monitor_work_area(hwnd)
+                if work:
+                    _set_window_pos_px(hwnd, *work)
+                    maximized_state[0] = True
+                    return {"maximized": True}
+            else:
+                target = saved_normal_rect[0]
+                if target:
+                    _set_window_pos_px(hwnd, *target)
+                else:
+                    try:
+                        window_ref[0].restore()
+                    except Exception:
+                        pass
+                maximized_state[0] = False
+                return {"maximized": False}
+        # Fallback for non-Win32
+        try:
+            if not maximized_state[0]:
+                window_ref[0].maximize()
+                maximized_state[0] = True
+            else:
+                window_ref[0].restore()
+                maximized_state[0] = False
+        except Exception:
+            pass
+        return {"maximized": maximized_state[0]}
+
+    def window_get_state() -> dict[str, Any]:
+        hwnd = _get_hwnd()
+        rect = _get_window_rect(hwnd) if (sys.platform == "win32" and hwnd) else None
+        return {
+            "frameless": True,
+            "maximized": maximized_state[0],
+            "rect": list(rect) if rect else None,
+        }
+
+    def window_set_bounds(x: int, y: int, w: int, h: int) -> dict[str, Any]:
+        hwnd = _get_hwnd()
+        if sys.platform == "win32" and hwnd:
+            min_w = CONFIG.min_width
+            min_h = CONFIG.min_height
+            try:
+                dpi = ctypes.windll.user32.GetDpiForWindow(hwnd)
+                scale = max(1.0, dpi / 96.0)
+                min_w = int(CONFIG.min_width * scale)
+                min_h = int(CONFIG.min_height * scale)
+            except Exception:
+                pass
+            clamped_w = max(min_w, int(w))
+            clamped_h = max(min_h, int(h))
+            maximized_state[0] = False
+            _set_window_pos_px(hwnd, int(x), int(y), clamped_w, clamped_h)
+            return {"ok": True}
+        return {"ok": False}
 
     def close_current_window() -> None:
         force_exit[0] = True
@@ -116,6 +270,13 @@ def run_desktop(debug: bool = False, *, no_elevate: bool = False) -> None:
             except Exception:
                 pass
 
+    def window_close() -> dict[str, Any]:
+        if tray_ref and tray_ref[0].is_running and bridge.should_minimize_to_tray():
+            hide_to_tray()
+            return {"action": "tray"}
+        close_current_window()
+        return {"action": "closed"}
+
     def hide_to_tray() -> bool:
         if not window_ref:
             return False
@@ -126,13 +287,15 @@ def run_desktop(debug: bool = False, *, no_elevate: bool = False) -> None:
             return False
 
     def restore_from_tray() -> None:
-        if not window_ref:
-            return
-        try:
-            window_ref[0].show()
-            window_ref[0].restore()
-        except Exception:
-            pass
+        if window_ref:
+            try:
+                window_ref[0].show()
+                window_ref[0].restore()
+            except Exception:
+                pass
+        focus_current_process_window(CONFIG.app_name)
+
+    instance_guard.start_activation_listener(restore_from_tray)
 
     def save_dialog(filename: str, content: str) -> str | None:
         if not window_ref:
@@ -202,6 +365,11 @@ def run_desktop(debug: bool = False, *, no_elevate: bool = False) -> None:
         open_file_dialog_handler=open_config_dialog,
         open_folder_dialog_handler=open_folder_dialog,
         hide_to_tray_handler=hide_to_tray,
+        window_minimize_handler=window_minimize,
+        window_toggle_maximize_handler=window_toggle_maximize,
+        window_close_handler=window_close,
+        window_state_handler=window_get_state,
+        window_set_bounds_handler=window_set_bounds,
     )
     index_path = CONFIG.ui_dir / "index.html"
 
@@ -214,8 +382,13 @@ def run_desktop(debug: bool = False, *, no_elevate: bool = False) -> None:
         min_size=(CONFIG.min_width, CONFIG.min_height),
         background_color="#0b0e14",
         text_select=False,
+        frameless=True,
+        easy_drag=False,
+        shadow=True,
+        hidden=minimized,
     )
     window_ref.append(win)
+    win.events.shown += _apply_dwm_corners
 
     tray = Win32TrayIcon(
         tooltip=f"{CONFIG.app_name} v{CONFIG.version}",
@@ -251,6 +424,7 @@ def run_desktop(debug: bool = False, *, no_elevate: bool = False) -> None:
             storage_path=str(wv_storage),
         )
     finally:
+        instance_guard.release()
         tray.stop()
         bridge.shutdown()
 
@@ -271,6 +445,29 @@ def run_web_server(port: int = 8765) -> None:
         "clear_history": lambda _body: bridge.clear_history(),
         "update_preferences": lambda body: bridge.update_preferences(body),
         "get_tweaks_state": lambda _body: bridge.get_tweaks_state(),
+        "get_preflight_diagnostics": lambda _body: bridge.get_preflight_diagnostics(),
+        "get_hardware_profile": lambda body: bridge.get_hardware_profile(body),
+        "get_upgrade_advisor": lambda body: bridge.get_upgrade_advisor(body),
+        "analyze_disk_space": lambda body: bridge.analyze_disk_space(body),
+        "open_disk_path": lambda body: bridge.open_disk_path(body),
+        "open_windows_storage": lambda _body: bridge.open_windows_storage(),
+        "clean_app_caches": lambda _body: bridge.clean_app_caches(),
+        "scan_shader_caches": lambda _body: bridge.scan_shader_caches(),
+        "clean_shader_caches": lambda body: bridge.clean_shader_caches(body),
+        "get_system_checklist": lambda body: bridge.get_system_checklist(body),
+        "get_rollback_overview": lambda _body: bridge.get_rollback_overview(),
+        "rollback_item": lambda body: bridge.rollback_item(body),
+        "rollback_all": lambda _body: bridge.rollback_all(),
+        "parse_fps_log": lambda body: bridge.parse_fps_log(body),
+        "compare_fps_logs": lambda body: bridge.compare_fps_logs(body),
+        "empty_recycle_bin": lambda body: bridge.empty_recycle_bin(body),
+        "recycle_disk_item": lambda body: bridge.recycle_disk_item(body),
+        "list_startup_items": lambda _body: bridge.list_startup_items(),
+        "set_startup_item": lambda body: bridge.set_startup_item(body),
+        "list_uwp_apps": lambda _body: bridge.list_uwp_apps(),
+        "remove_uwp_apps": lambda body: bridge.remove_uwp_apps(body),
+        "benchmark_dns": lambda _body: bridge.benchmark_dns(),
+        "apply_dns_provider": lambda body: bridge.apply_dns_provider(body),
         "set_tweak": lambda body: bridge.set_tweak(body),
         "apply_gaming_tweaks": lambda _body: bridge.apply_gaming_tweaks(),
         "revert_all_tweaks": lambda _body: bridge.revert_all_tweaks(),
@@ -290,6 +487,11 @@ def run_web_server(port: int = 8765) -> None:
         "list_boostable_processes": lambda _body: bridge.list_boostable_processes(),
         "run_game_boost": lambda body: bridge.run_game_boost(body),
         "hide_to_tray": lambda _body: bridge.hide_to_tray(),
+        "window_minimize": lambda _body: bridge.window_minimize(),
+        "window_toggle_maximize": lambda _body: bridge.window_toggle_maximize(),
+        "window_close": lambda _body: bridge.window_close(),
+        "window_get_state": lambda _body: bridge.window_get_state(),
+        "window_set_bounds": lambda body: bridge.window_set_bounds(body),
         "get_config_sens_support": lambda _body: bridge.get_config_sens_support(),
         "read_game_sensitivity": lambda body: bridge.read_game_sensitivity(body),
         "write_game_sensitivity": lambda body: bridge.write_game_sensitivity(body),
@@ -334,37 +536,23 @@ def run_web_server(port: int = 8765) -> None:
         "export_crosshairs": lambda _body: bridge.export_crosshairs(),
         "import_crosshairs": lambda body: bridge.import_crosshairs(body),
         "list_crosshair_catalog": lambda _body: bridge.list_crosshair_catalog(),
-        "list_accounts": lambda _body: bridge.list_accounts(),
-        "get_google_auth_config": lambda _body: bridge.get_google_auth_config(),
-        "save_google_oauth_config": lambda body: bridge.save_google_oauth_config(body),
-        "clear_google_oauth_config": lambda _body: bridge.clear_google_oauth_config(),
-        "start_google_auth": lambda body: bridge.start_google_auth(body),
-        "get_google_auth_status": lambda _body: bridge.get_google_auth_status(),
-        "cancel_google_auth": lambda _body: bridge.cancel_google_auth(),
-        "refresh_google_account": lambda body: bridge.refresh_google_account(body),
-        "sign_out_google_account": lambda body: bridge.sign_out_google_account(body),
-        "open_google_url": lambda body: bridge.open_google_url(body),
-        "switch_account": lambda body: bridge.switch_account(body),
         "update_account": lambda body: bridge.update_account(body),
-        "get_license_status": lambda _body: bridge.get_license_status(),
-        "activate_license": lambda body: bridge.activate_license(body),
-        "deactivate_license": lambda _body: bridge.deactivate_license(),
-        "open_pro_payment": lambda body: bridge.open_pro_payment(body),
-        "open_ad_url": lambda body: bridge.open_ad_url(body),
-        "get_admin_dashboard": lambda _body: bridge.get_admin_dashboard(),
-        "admin_import_owner_key": lambda body: bridge.admin_import_owner_key(body),
-        "admin_clear_owner_key": lambda _body: bridge.admin_clear_owner_key(),
-        "admin_save_config": lambda body: bridge.admin_save_config(body),
-        "admin_mint_keys": lambda body: bridge.admin_mint_keys(body),
-        "admin_delete_issued_key": lambda body: bridge.admin_delete_issued_key(body),
-        "admin_clear_issued_keys": lambda _body: bridge.admin_clear_issued_keys(),
-        "admin_grant_self_pro": lambda _body: bridge.admin_grant_self_pro(),
-        "sync_remote_config": lambda _body: bridge.sync_remote_config(),
+        "open_support_url": lambda body: bridge.open_support_url(body),
+        "export_workspace": lambda _body: bridge.export_workspace(),
+        "import_workspace": lambda body: bridge.import_workspace(body),
         "get_update_status": lambda _body: bridge.get_update_status(),
         "check_for_updates": lambda _body: bridge.check_for_updates(),
         "install_app_update": lambda _body: bridge.install_app_update(),
-        "admin_export_signed_config": lambda _body: bridge.admin_export_signed_config(),
-        "admin_publish_gist": lambda body: bridge.admin_publish_gist(body),
+        "get_fps_overlay_state": lambda _body: bridge.get_fps_overlay_state(),
+        "start_fps_overlay": lambda body: bridge.start_fps_overlay(body),
+        "update_fps_overlay": lambda body: bridge.update_fps_overlay(body),
+        "stop_fps_overlay": lambda _body: bridge.stop_fps_overlay(),
+        "get_fps_telemetry": lambda body: bridge.get_fps_telemetry(body),
+        "start_fps_recording": lambda _body: bridge.start_fps_recording(),
+        "stop_fps_recording": lambda _body: bridge.stop_fps_recording(),
+        "enable_fps_fullscreen_compat": lambda _body: bridge.enable_fps_fullscreen_compat(),
+        "list_fps_attachable_apps": lambda _body: bridge.list_fps_attachable_apps(),
+        "set_windows_autostart": lambda body: bridge.set_windows_autostart(body),
     }
 
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -457,12 +645,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--web", action="store_true", help="Run as local web server instead of desktop window")
     parser.add_argument("--port", type=int, default=8765, help="Port for --web mode")
     parser.add_argument("--no-elevate", action="store_true", help="Skip automatic Windows UAC elevation")
+    parser.add_argument("--minimized", action="store_true", help="Start silently minimized to system tray")
     args = parser.parse_args(argv)
 
     if args.web:
         run_web_server(port=args.port)
     else:
-        run_desktop(debug=args.debug, no_elevate=args.no_elevate)
+        run_desktop(debug=args.debug, no_elevate=args.no_elevate, minimized=args.minimized)
     return 0
 
 

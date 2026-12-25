@@ -478,5 +478,29 @@
     "popular": false,
     "notes": "Профиль Valorant в Aimlabs (yaw 0.07).",
     "aliases": ["аимлабс", "aimlab"]
+  },
+  {
+    "id": "dbd",
+    "name": "Dead by Daylight",
+    "short_name": "DBD",
+    "category": "Асимметричный хоррор",
+    "engine": "Unreal Engine 5",
+    "formula": "linear",
+    "yaw": 0.0011,
+    "min_sens": 0.0,
+    "max_sens": 100.0,
+    "default_sens": 50.0,
+    "decimals": 1,
+    "unit": "%",
+    "default_fov": 90,
+    "fov_min": 87,
+    "fov_max": 103,
+    "fov_dependent": false,
+    "reference_fov": 90,
+    "ads_supported": false,
+    "color": "#dc2626",
+    "popular": true,
+    "notes": "Слайдер Killer/Survivor Mouse Sensitivity (0–100%). Записывается в GameUserSettings.ini; для сверхнизкой сенсы используйте Input.ini.",
+    "aliases": ["dbd", "дбд", "dead by daylight", "дед бай дейлайт"]
   }
 ]

@@ -1019,7 +1019,12 @@ class CrosshairHotkeyService:
                 enabled = bool(self._config.get("enabled", True))
                 ov_active = self._overlay_is_active()
                 watch_pair = self._watch_active if ov_active else self._watch_idle
-            wait_s = 0.012 if capturing else (self._poll_interval if ov_active else self._idle_poll_interval)
+            if capturing:
+                wait_s = 0.012
+            elif paused or not enabled or (not watch_pair[0] and not watch_pair[1]):
+                wait_s = 0.25
+            else:
+                wait_s = self._poll_interval if ov_active else self._idle_poll_interval
             if self._stop_event.wait(wait_s):
                 break
             try:

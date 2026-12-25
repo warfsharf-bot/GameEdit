@@ -1,10 +1,14 @@
-"""Configuration loader and plan catalog for the GameEdit PRO Telegram Sales Bot.
+"""Configuration loader and voluntary donation tiers for the GameEdit Telegram Bot.
 
-Supports five payment methods (individually or combined, zero paperwork required):
-- Telegram Stars (`ENABLE_STARS=1`) — 100% automatic instant Ed25519 key delivery, no IP/self-employment needed.
-- Tribute (`TRIBUTE_API_KEY` + `TRIBUTE_URL_*`) — automatic SBP / RU-card payments inside Telegram with HMAC webhook key delivery.
-- Lava.top (`LAVA_WEBHOOK_SECRET` + `LAVA_URL_*`) — automatic SBP / RU-card web checkout with webhook key delivery & /claim.
-- Manual SBP / Card transfer (`SBP_DETAILS=...`) — buyer sends receipt, owner clicks Approve in Telegram -> auto key mint.
+GameEdit is 100% free — the bot handles voluntary author support (donations),
+in-bot support tickets, ad placement inquiries, and release downloads.
+
+Supported donation methods:
+- Telegram Stars (`ENABLE_STARS=1`) — instant in-Telegram support.
+- DonationAlerts (`DONATIONALERTS_URL`) — external donation link (optional, ready when connected).
+- Tribute (`TRIBUTE_API_KEY` + `TRIBUTE_URL_*`) — SBP / RU-card inside Telegram.
+- Lava.top (`LAVA_WEBHOOK_SECRET` + `LAVA_URL_*`) — SBP / RU-card web checkout.
+- Manual SBP / Card transfer (`SBP_DETAILS=...`) — supporter sends receipt, owner confirms in Telegram.
 - YooKassa Telegram Payments (`YOOKASSA_PROVIDER_TOKEN=...`, optional).
 """
 
@@ -61,6 +65,9 @@ class BotConfig:
     tax_system_code: int = 2
     poll_timeout: int = 25
     ads_contact: str = ""
+    download_url: str = "https://github.com/warfsharf-bot/GameEdit/releases/latest"
+    donation_alerts_url: str = ""
+    webhook_public_url: str = ""
     webhook_host: str = "0.0.0.0"
     webhook_port: int = 0
     tribute_api_key: str = ""
@@ -122,8 +129,20 @@ class BotConfig:
 
     def get_plan(self, plan_key: str) -> PlanSpec | None:
         key = str(plan_key or "").strip().lower()
+        alias_map = {
+            "coffee": "pro_monthly",
+            "small": "pro_monthly",
+            "monthly": "pro_monthly",
+            "boost": "pro_yearly",
+            "medium": "pro_yearly",
+            "yearly": "pro_yearly",
+            "legend": "pro_lifetime",
+            "large": "pro_lifetime",
+            "lifetime": "pro_lifetime",
+        }
+        canonical = alias_map.get(key, key)
         for plan in self.plans:
-            if key in {plan.id, plan.short_alias}:
+            if key in {plan.id, plan.short_alias} or canonical == plan.id:
                 return plan
         return None
 
@@ -188,10 +207,7 @@ def _load_private_seed(dotenv: dict[str, str], *, verify_public_key: bool) -> by
         else:
             key_path = REPO_ROOT / "owner_tools" / "ed25519_private.key"
         if not key_path.is_file():
-            raise ValueError(
-                "Не найден приватный ключ Ed25519. Укажите ED25519_PRIVATE_KEY_HEX в .env "
-                f"или разместите файл {key_path}"
-            )
+            return b""
         hex_seed = key_path.read_text(encoding="utf-8").strip()
 
     try:
@@ -207,53 +223,53 @@ def _load_private_seed(dotenv: dict[str, str], *, verify_public_key: bool) -> by
         if derived_pub != EXPECTED_PUBLIC_KEY_HEX:
             raise ValueError(
                 "Приватный ключ Ed25519 НЕ совпадает с публичным ключом, вшитым в GameEdit.exe! "
-                "Сгенерированные таким ключом лицензии не подойдут к приложению."
+                "Проверьте ключ в .env или owner_tools/ed25519_private.key."
             )
     return seed
 
 
 def build_default_plans(
     *,
-    monthly_rub: int = 50,
-    yearly_rub: int = 500,
-    lifetime_rub: int = 1000,
-    monthly_stars: int = 35,
-    yearly_stars: int = 300,
-    lifetime_stars: int = 600,
+    monthly_rub: int = 99,
+    yearly_rub: int = 299,
+    lifetime_rub: int = 599,
+    monthly_stars: int = 50,
+    yearly_stars: int = 150,
+    lifetime_stars: int = 300,
 ) -> tuple[PlanSpec, ...]:
     return (
         PlanSpec(
             id="pro_monthly",
-            short_alias="monthly",
-            name="GameEdit PRO — Месяц",
-            button_emoji="⚡",
+            short_alias="coffee",
+            name=f"{monthly_rub} ₽",
+            button_emoji="❤️",
             price_rub=monthly_rub,
             price_stars=monthly_stars,
-            days=30,
-            period_label="30 дней",
-            description="Полный доступ ко всем функциям GameEdit PRO на 30 дней и без рекламы.",
+            days=None,
+            period_label="разово",
+            description="Добровольная поддержка автора GameEdit.",
         ),
         PlanSpec(
             id="pro_yearly",
-            short_alias="yearly",
-            name="GameEdit PRO — Год",
-            button_emoji="🔥",
+            short_alias="boost",
+            name=f"{yearly_rub} ₽",
+            button_emoji="❤️",
             price_rub=yearly_rub,
             price_stars=yearly_stars,
-            days=365,
-            period_label="365 дней",
-            description="Выгодный годовой доступ ко всем PRO-функциям, новым играм и без рекламы.",
+            days=None,
+            period_label="разово",
+            description="Добровольная поддержка автора GameEdit.",
         ),
         PlanSpec(
             id="pro_lifetime",
-            short_alias="lifetime",
-            name="GameEdit PRO — Навсегда",
-            button_emoji="👑",
+            short_alias="legend",
+            name=f"{lifetime_rub} ₽",
+            button_emoji="❤️",
             price_rub=lifetime_rub,
             price_stars=lifetime_stars,
             days=None,
-            period_label="навсегда",
-            description="Пожизненная лицензия GameEdit PRO без продлений, подписок и рекламы.",
+            period_label="разово",
+            description="Добровольная поддержка автора GameEdit.",
         ),
     )
 
@@ -314,29 +330,61 @@ def load_config(env_file: Path | None = None) -> BotConfig:
         if ext
     }
 
-    if not enable_stars and not sbp_details and not provider_token and not tribute_urls and not lava_urls:
+    donation_alerts_url = _env("DONATIONALERTS_URL", dotenv, "")
+    if (
+        not enable_stars
+        and not sbp_details
+        and not provider_token
+        and not tribute_urls
+        and not lava_urls
+        and not donation_alerts_url
+    ):
         raise ValueError(
-            "Не включён ни один способ оплаты! Включите ENABLE_STARS=1, настройте Tribute / Lava.top, "
-            "укажите SBP_DETAILS или добавьте YOOKASSA_PROVIDER_TOKEN в telegram_bot/.env."
+            "Не включён ни один способ поддержки! Включите ENABLE_STARS=1, укажите DONATIONALERTS_URL, "
+            "настройте Tribute / Lava.top, SBP_DETAILS или YOOKASSA_PROVIDER_TOKEN в telegram_bot/.env."
         )
 
     admin_ids = _parse_admin_ids(_env("ADMIN_TELEGRAM_IDS", dotenv))
     if sbp_details and not admin_ids:
         raise ValueError(
-            "Для оплаты по СБП (SBP_DETAILS) нужно указать ADMIN_TELEGRAM_IDS "
-            "(ваш Telegram ID из @userinfobot), чтобы вам приходили чеки на подтверждение."
+            "Для переводов по СБП (SBP_DETAILS) нужно указать ADMIN_TELEGRAM_IDS "
+            "(ваш Telegram ID из @userinfobot), чтобы вам приходили уведомления о переводах."
         )
 
     verify_pub = _env("VERIFY_PUBLIC_KEY", dotenv, "1").lower() not in {"0", "false", "no"}
     seed = _load_private_seed(dotenv, verify_public_key=verify_pub)
 
-    monthly_rub = _parse_int(_env("PRICE_MONTHLY_RUB", dotenv, "50"), name="PRICE_MONTHLY_RUB", minimum=1)
-    yearly_rub = _parse_int(_env("PRICE_YEARLY_RUB", dotenv, "500"), name="PRICE_YEARLY_RUB", minimum=1)
-    lifetime_rub = _parse_int(_env("PRICE_LIFETIME_RUB", dotenv, "1000"), name="PRICE_LIFETIME_RUB", minimum=1)
+    monthly_rub = _parse_int(
+        _env("PRICE_COFFEE_RUB", dotenv) or _env("PRICE_MONTHLY_RUB", dotenv, "99"),
+        name="PRICE_COFFEE_RUB",
+        minimum=1,
+    )
+    yearly_rub = _parse_int(
+        _env("PRICE_BOOST_RUB", dotenv) or _env("PRICE_YEARLY_RUB", dotenv, "299"),
+        name="PRICE_BOOST_RUB",
+        minimum=1,
+    )
+    lifetime_rub = _parse_int(
+        _env("PRICE_LEGEND_RUB", dotenv) or _env("PRICE_LIFETIME_RUB", dotenv, "599"),
+        name="PRICE_LEGEND_RUB",
+        minimum=1,
+    )
 
-    monthly_stars = _parse_int(_env("PRICE_MONTHLY_STARS", dotenv, "35"), name="PRICE_MONTHLY_STARS", minimum=1)
-    yearly_stars = _parse_int(_env("PRICE_YEARLY_STARS", dotenv, "300"), name="PRICE_YEARLY_STARS", minimum=1)
-    lifetime_stars = _parse_int(_env("PRICE_LIFETIME_STARS", dotenv, "600"), name="PRICE_LIFETIME_STARS", minimum=1)
+    monthly_stars = _parse_int(
+        _env("PRICE_COFFEE_STARS", dotenv) or _env("PRICE_MONTHLY_STARS", dotenv, "50"),
+        name="PRICE_COFFEE_STARS",
+        minimum=1,
+    )
+    yearly_stars = _parse_int(
+        _env("PRICE_BOOST_STARS", dotenv) or _env("PRICE_YEARLY_STARS", dotenv, "150"),
+        name="PRICE_BOOST_STARS",
+        minimum=1,
+    )
+    lifetime_stars = _parse_int(
+        _env("PRICE_LEGEND_STARS", dotenv) or _env("PRICE_LIFETIME_STARS", dotenv, "300"),
+        name="PRICE_LEGEND_STARS",
+        minimum=1,
+    )
 
     db_raw = _env("DB_PATH", dotenv)
     if db_raw:
@@ -357,6 +405,12 @@ def load_config(env_file: Path | None = None) -> BotConfig:
 
     support_contact = _env("SUPPORT_CONTACT", dotenv, "")
     ads_contact = _env("ADS_CONTACT", dotenv, "") or support_contact
+    download_url = _env(
+        "DOWNLOAD_URL",
+        dotenv,
+        "https://github.com/warfsharf-bot/GameEdit/releases/latest",
+    )
+    webhook_public_url = _env("WEBHOOK_PUBLIC_URL", dotenv, "").rstrip("/")
 
     return BotConfig(
         bot_token=bot_token,
@@ -364,6 +418,9 @@ def load_config(env_file: Path | None = None) -> BotConfig:
         admin_ids=admin_ids,
         support_contact=support_contact,
         ads_contact=ads_contact,
+        download_url=download_url,
+        donation_alerts_url=donation_alerts_url,
+        webhook_public_url=webhook_public_url,
         db_path=db_path,
         plans=build_default_plans(
             monthly_rub=monthly_rub,

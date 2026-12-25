@@ -11,18 +11,18 @@ from app.modules.base import ModuleDescriptor
 class WindowsTweaksModule:
     descriptor = ModuleDescriptor(
         id="windows_tweaks",
-        title="Windows tweaks",
-        short_title="Windows tweaks",
-        description="Безопасные игровые и базовые системные твики Windows с проверкой текущего состояния и откатом.",
+        title="Оптимизация",
+        short_title="Оптимизация",
+        description="Безопасная оптимизация Windows: 24 твика, диагностика ПК, Ping & DNS Benchmark, Автозагрузка, удаление UWP и Игровой буст.",
         icon="zap",
         status="active",
         badge="",
         order=4,
         capabilities=(
-            "Мышь и ввод: отключение акселерации, 1:1 скорость 6/11, отключение залипания Shift",
-            "Игровая производительность: Game Mode, отключение Game DVR, схема питания, HAGS, сетевой троттлинг",
-            "Базовые системные твики: телеметрия, веб-поиск Bing, прозрачность, расширения файлов, меню Windows 11",
-            "Обслуживание: очистка TEMP, DNS-кэш, перезапуск Проводника и точка восстановления Windows",
+            "Мышь и ввод: отключение акселерации, 1:1 скорость 6/11, быстрый отклик клавиатуры, отключение залипания",
+            "Игровая производительность: Game Mode, отключение Game DVR, HAGS, Win 11 Flip Model, MMCSS Games, Power Throttling",
+            "Сеть и звук: сетевой троттлинг, P2P-обновления, отключение приглушения звука, Ping Checker и Gaming DNS Benchmark",
+            "Обслуживание, UWP и автозагрузка: кэш шейдеров GPU, TEMP, удаление UWP Bloatware, менеджер автозагрузки и Игровой буст",
         ),
     )
 
@@ -58,10 +58,15 @@ class WindowsTweaksModule:
         result["state"] = self.get_state()
         return result
 
+    def get_preflight_diagnostics(self) -> dict[str, Any]:
+        return self._engine.get_preflight_diagnostics()
+
     def run_action(self, action_id: str) -> dict[str, Any]:
         actions = {
             "clean_temp": self._engine.clean_temp_files,
+            "clean_shader_cache": self._engine.clean_shader_cache,
             "flush_dns": self._engine.flush_dns,
+            "reset_network_stack": self._engine.reset_network_stack,
             "restart_explorer": self._engine.restart_explorer,
             "restore_point": self._engine.create_restore_point,
             "elevate_admin": self._engine.elevate_self,

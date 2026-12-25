@@ -3,7 +3,12 @@
 from __future__ import annotations
 
 import base64
+import concurrent.futures
+import os
+import sys
 import threading
+import urllib.parse
+import webbrowser
 from pathlib import Path
 from typing import Any, Callable
 
@@ -11,18 +16,37 @@ from app.config import CONFIG
 from app.core.config_sens import ConfigSensitivityService
 from app.core.crosshair_codes import decode_any_crosshair_code, encode_crosshair_codes
 from app.core.crosshair_hotkeys import CrosshairHotkeyService, crosshair_settings_to_overlay_payload
+from app.core.disk_analyzer import (
+    analyze_disk_space,
+    clean_app_caches,
+    clean_shader_caches,
+    empty_recycle_bin,
+    open_disk_path,
+    open_windows_storage_settings,
+    recycle_disk_item,
+    scan_shader_caches,
+)
+from app.core.fps_benchmark import compare_fps_logs, parse_fps_log
+from app.core.fps_overlay import (
+    FpsOverlayManager,
+    list_attachable_windows,
+    set_windows_autostart_enabled,
+)
+from app.core.fps_telemetry import enable_fullscreen_overlay_compatibility
 from app.core.game_optimizer import GameAutoOptimizer
 from app.core.game_watcher import GameWatcherService
-from app.core.google_auth import GoogleAuthError, GoogleAuthService
-from app.core.licensing import (
-    FREE_MAX_PRESETS,
-    FREE_MAX_SAVED_CROSSHAIRS,
-    LicenseError,
-    LicenseManager,
-    ProRequiredError,
+from app.core.hardware_profiler import HardwareProfilerService
+from app.core.network_boost import (
+    apply_dns_provider,
+    benchmark_dns_providers,
+    list_boostable_processes,
+    ping_game_servers,
+    run_game_boost,
 )
-from app.core.monetization import MonetizationService
-from app.core.network_boost import list_boostable_processes, ping_game_servers, run_game_boost
+from app.core.rollback_center import RollbackCenterService
+from app.core.startup_manager import StartupManager
+from app.core.system_checklist import run_system_checklist
+from app.core.uwp_manager import UwpAppManager
 from app.core.security import (
     MAX_EXPORT_BYTES,
     atomic_write_bytes,
@@ -33,12 +57,12 @@ from app.core.security import (
 from app.core.sensitivity import SensitivityError
 from app.core.setup_card import decode_setup_code, encode_setup_code
 from app.core.tweaks_engine import WindowsTweaksEngine
-from app.core.updater import AppUpdaterService, UpdateError
+from app.core.updater import AppUpdaterService, DEFAULT_GITHUB_REPO, UpdateError
 from app.data.registry import GameRegistry
 from app.modules import (
-    AdminModule,
     ConverterModule,
     CrosshairModule,
+    GameWatcherModule,
     GamesHubModule,
     MouseLabModule,
     ProSettingsModule,
@@ -49,6 +73,10 @@ from app.modules import (
 )
 from app.storage.store import LocalStore
 
+_GITHUB_REPO_URL = f"https://github.com/{DEFAULT_GITHUB_REPO}"
+_TELEGRAM_SUPPORT_URL = "https://t.me/GameEdit_Bot"
+_ALLOWED_SUPPORT_TIERS = frozenset({"coffee", "boost", "legend"})
+
 
 class AppBridge:
     """Unified API exposed to the frontend via window.pywebview.api (or HTTP in --web mode)."""
@@ -58,58 +86,74 @@ class AppBridge:
         registry: GameRegistry | None = None,
         store: LocalStore | None = None,
         tweaks_engine: WindowsTweaksEngine | None = None,
+        startup_manager: StartupManager | None = None,
+        uwp_manager: UwpAppManager | None = None,
         game_optimizer: GameAutoOptimizer | None = None,
-        google_auth: GoogleAuthService | None = None,
-        licensing: LicenseManager | None = None,
-        monetization: MonetizationService | None = None,
         updater: AppUpdaterService | None = None,
+        open_browser: Callable[[str], bool] | None = None,
         on_close_request: Callable[[], None] | None = None,
         save_dialog_handler: Callable[[str, str], str | None] | None = None,
         save_png_dialog_handler: Callable[[str, bytes], str | None] | None = None,
         open_file_dialog_handler: Callable[[], str | None] | None = None,
         open_folder_dialog_handler: Callable[[str], str | None] | None = None,
         hide_to_tray_handler: Callable[[], bool] | None = None,
+        window_minimize_handler: Callable[[], dict[str, Any]] | None = None,
+        window_toggle_maximize_handler: Callable[[], dict[str, Any]] | None = None,
+        window_close_handler: Callable[[], dict[str, Any]] | None = None,
+        window_state_handler: Callable[[], dict[str, Any]] | None = None,
+        window_set_bounds_handler: Callable[[int, int, int, int], dict[str, Any]] | None = None,
     ) -> None:
         self._registry = registry or GameRegistry()
         self._store = store or LocalStore()
         self._converter = ConverterModule(self._registry, self._store)
         self._windows_tweaks = WindowsTweaksModule(tweaks_engine)
+        self._startup_manager = startup_manager or StartupManager(
+            admin_override=tweaks_engine._admin_override if tweaks_engine is not None else None
+        )
+        self._uwp_manager = uwp_manager or UwpAppManager(
+            admin_override=tweaks_engine._admin_override if tweaks_engine is not None else None
+        )
         self._profiles = ProfilesModule(self._registry, self._store)
         self._utilities = UtilitiesModule()
         self._pro_settings = ProSettingsModule(self._registry)
+        self._hardware = HardwareProfilerService()
         self._games_hub = GamesHubModule(
             self._registry,
             self._pro_settings,
             optimizer=game_optimizer,
             builder_backup_root=self._store._dir / "builder_backups",
         )
+        self._games_hub._optimizer._hw_profiler = self._hardware
         self._config_sens = ConfigSensitivityService(
             optimizer=self._games_hub._optimizer,
             backup_root=self._store._dir / "sens_backups",
         )
+        self._rollback_center = RollbackCenterService(
+            tweaks_engine=self._windows_tweaks._engine,
+            game_optimizer=self._games_hub._optimizer,
+            config_builder=self._games_hub._config_builder,
+            config_sens=self._config_sens,
+            registry=self._registry,
+        )
         self._crosshair = CrosshairModule(self._store)
         self._mouse_lab = MouseLabModule()
+        self._game_watcher = GameWatcherModule()
         self._settings = SettingsModule()
-        self._admin = AdminModule()
-        self._licensing = licensing or LicenseManager(data_dir=self._store._dir)
-        self._monetization = monetization or MonetizationService(data_dir=self._store._dir)
         self._updater = updater or AppUpdaterService(
             updates_dir=(self._store._dir / "updates") if getattr(self._store, "_explicit_dir", False) else None
         )
-        if google_auth is not None:
-            self._google_auth = google_auth
-            self._google_auth._on_authenticated = self._handle_google_authenticated
-        else:
-            self._google_auth = GoogleAuthService(
-                data_dir=self._store._dir,
-                on_authenticated=self._handle_google_authenticated,
-            )
+        self._open_browser = open_browser or webbrowser.open
         self._on_close_request = on_close_request
         self._save_dialog_handler = save_dialog_handler
         self._save_png_dialog_handler = save_png_dialog_handler
         self._open_file_dialog_handler = open_file_dialog_handler
         self._open_folder_dialog_handler = open_folder_dialog_handler
         self._hide_to_tray_handler = hide_to_tray_handler
+        self._window_minimize_handler = window_minimize_handler
+        self._window_toggle_maximize_handler = window_toggle_maximize_handler
+        self._window_close_handler = window_close_handler
+        self._window_state_handler = window_state_handler
+        self._window_set_bounds_handler = window_set_bounds_handler
         self._hotkeys = CrosshairHotkeyService(
             self._utilities._overlay,
             get_current_crosshair=self._store.get_crosshair_settings,
@@ -123,13 +167,24 @@ class AppBridge:
             on_game_exited=self._handle_watcher_game_exited,
         )
         self._watcher.start()
+        fps_cfg = self._store.get_fps_overlay_config()
+        self._fps_overlay = FpsOverlayManager(
+            initial_config=fps_cfg,
+        )
+        self._fps_overlay.start_hotkey_listener()
+        if sys.platform == "win32" and fps_cfg.get("auto_start"):
+            try:
+                self._fps_overlay.start(fps_cfg)
+            except Exception:
+                pass
         self._modules = [
             self._converter.descriptor,
             self._games_hub.descriptor,
             self._crosshair.descriptor,
             self._windows_tweaks.descriptor,
-            self._profiles.descriptor,
             self._mouse_lab.descriptor,
+            self._game_watcher.descriptor,
+            self._profiles.descriptor,
             self._settings.descriptor,
         ]
 
@@ -180,64 +235,37 @@ class AppBridge:
         label = game_obj.short_name if game_obj else game_id
         return f"Игра {label} закрыта · оверлей выключен" if stop_overlay else f"Игра {label} закрыта"
 
-    def _active_email(self) -> str:
-        return str(self._store.get_active_account().get("email") or "")
-
-    def _is_pro(self) -> bool:
-        return self._licensing.is_pro(active_email=self._active_email())
-
-    def _is_admin(self) -> bool:
-        active = self._store.get_active_account()
-        if not self._monetization.is_admin_account(active):
-            return False
-        return self._google_auth.has_verified_session(
-            str(active.get("google_sub") or ""),
-            str(active.get("email") or ""),
-        )
-
-    def _require_admin_account(self) -> dict[str, Any]:
-        active = self._store.get_active_account()
-        if not self._is_admin():
-            raise PermissionError(
-                "Доступ к Админ-панели разрешён только подтверждённому Google-аккаунту владельца."
-            )
-        return active
-
     def _visible_modules(self) -> list[dict[str, Any]]:
-        mods = list(self._modules)
-        if self._is_admin():
-            mods.append(self._admin.descriptor)
-        return [m.to_dict() for m in sorted(mods, key=lambda x: x.order)]
+        ordered = sorted(
+            self._modules,
+            key=lambda x: (
+                1 if x.position == "bottom" else 0,
+                1 if (x.position != "bottom" and x.id == "profiles") else 0,
+                x.order,
+            ),
+        )
+        return [m.to_dict() for m in ordered]
 
-    def _license_payload(self) -> dict[str, Any]:
-        status = self._licensing.get_status(active_email=self._active_email())
-        plans = self._monetization.get_plans()
-        if plans:
-            status["plans"] = plans
-            status["payment_url"] = plans[0].get("payment_url") or status.get("payment_url")
-        return status
-
-    def _ads_payload(self, *, is_pro: bool | None = None) -> dict[str, Any]:
-        return self._monetization.get_public_ads(is_pro=self._is_pro() if is_pro is None else bool(is_pro))
-
-    def _require_pro(self, feature_id: str) -> None:
-        self._licensing.require_pro(feature_id, active_email=self._active_email())
+    @staticmethod
+    def _support_info() -> dict[str, str]:
+        da_url = str(os.environ.get("GAMEEDIT_DONATIONALERTS_URL") or "").strip()
+        if da_url:
+            parsed = urllib.parse.urlparse(da_url)
+            if parsed.scheme != "https" or not parsed.netloc:
+                da_url = ""
+        return {
+            "github_url": _GITHUB_REPO_URL,
+            "telegram_url": _TELEGRAM_SUPPORT_URL,
+            "donation_alerts_url": da_url,
+            "license": "MIT",
+        }
 
     @staticmethod
     def _wrap(fn: Callable[[], Any]) -> dict[str, Any]:
         try:
             return {"ok": True, "data": fn()}
-        except ProRequiredError as exc:
-            return {
-                "ok": False,
-                "error": str(exc),
-                "code": "PRO_REQUIRED",
-                "feature": exc.feature_id,
-            }
         except (
             SensitivityError,
-            GoogleAuthError,
-            LicenseError,
             UpdateError,
             KeyError,
             ValueError,
@@ -251,23 +279,28 @@ class AppBridge:
             return {"ok": False, "error": f"Внутренняя ошибка: {exc}"}
 
     def get_bootstrap(self) -> dict[str, Any]:
-        """Return initial state needed to boot the UI in one round-trip."""
+        """Return initial state needed to boot the UI in one round-trip (parallelized probes)."""
         def _build() -> dict[str, Any]:
-            lic = self._license_payload()
+            with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+                fut_tweaks = pool.submit(self._windows_tweaks.get_state)
+                fut_hw = pool.submit(self._hardware.get_profile)
+                fut_watcher = pool.submit(self._watcher.scan_once, trigger_actions=False)
+                tweaks_state = fut_tweaks.result()
+                hw_profile = fut_hw.result()
+                watcher_state = fut_watcher.result()
+
             return {
                 "app": {
                     "name": CONFIG.app_name,
                     "version": CONFIG.version,
+                    "license": "MIT",
+                    "github_url": _GITHUB_REPO_URL,
                 },
+                "support": self._support_info(),
                 "update": self._updater.get_status(),
                 "modules": self._visible_modules(),
                 "games": [g.to_dict() for g in self._registry.list_all()],
-                "accounts": self._store.list_accounts(),
                 "active_account": self._store.get_active_account(),
-                "is_admin": self._is_admin(),
-                "google_auth": self._google_auth.get_config_status(),
-                "license": lic,
-                "ads": self._ads_payload(is_pro=bool(lic.get("is_pro"))),
                 "preferences": self._store.get_preferences(),
                 "crosshair_settings": self._store.get_crosshair_settings(),
                 "crosshair_hotkeys": self._store.get_crosshair_hotkeys(),
@@ -275,14 +308,15 @@ class AppBridge:
                 "crosshair_catalog": self._crosshair.list_catalog(),
                 "presets": self._profiles.list_presets(),
                 "history": self._store.list_history(),
-                "windows_tweaks": self._windows_tweaks.get_state(),
+                "windows_tweaks": tweaks_state,
+                "hardware": hw_profile,
                 "scope_profiles": self._utilities.list_scope_profiles(),
                 "overlay": self._utilities.get_overlay_state(),
+                "fps_overlay": self._fps_overlay.get_state(include_live=False),
                 "game_hubs": self._games_hub.list_hubs(),
                 "pro_players": self._pro_settings.list_players(),
                 "config_sens_support": self._config_sens.get_support_map(),
-                "game_watcher": self._watcher.get_status(),
-                "game_watcher_pro_only": self._monetization.is_game_watcher_pro_only(),
+                "game_watcher": watcher_state,
                 "tray_available": self._hide_to_tray_handler is not None,
             }
 
@@ -339,11 +373,6 @@ class AppBridge:
 
     def save_preset(self, payload: dict[str, Any]) -> dict[str, Any]:
         def _save() -> dict[str, Any]:
-            if not self._is_pro() and len(self._profiles.list_presets()) >= FREE_MAX_PRESETS:
-                raise ProRequiredError(
-                    "unlimited_storage",
-                    f"В бесплатной версии можно сохранить до {FREE_MAX_PRESETS} профилей сенсы. Откройте GameEdit PRO для безлимита.",
-                )
             return self._profiles.save_preset(
                 name=str(payload.get("name", "")),
                 game_id=str(payload["game_id"]),
@@ -372,15 +401,9 @@ class AppBridge:
 
     def import_presets(self, payload: dict[str, Any]) -> dict[str, Any]:
         def _import() -> dict[str, Any]:
-            is_pro = self._is_pro()
-            if not is_pro and len(self._profiles.list_presets()) >= FREE_MAX_PRESETS:
-                raise ProRequiredError(
-                    "unlimited_storage",
-                    f"Достигнут лимит Free ({FREE_MAX_PRESETS} профиля). Импорт дополнительных профилей доступен в GameEdit PRO.",
-                )
             return self._profiles.import_presets_json(
                 str(payload["content"]),
-                max_total=None if is_pro else FREE_MAX_PRESETS,
+                max_total=None,
             )
 
         return self._wrap(_import)
@@ -451,18 +474,6 @@ class AppBridge:
 
     def save_crosshair(self, payload: dict[str, Any]) -> dict[str, Any]:
         def _save() -> dict[str, Any]:
-            if payload.get("from_catalog"):
-                self._require_pro("pro_crosshairs_catalog")
-            is_update = bool(payload.get("id"))
-            if (
-                not is_update
-                and not self._is_pro()
-                and len(self._crosshair.list_saved()) >= FREE_MAX_SAVED_CROSSHAIRS
-            ):
-                raise ProRequiredError(
-                    "unlimited_storage",
-                    f"В бесплатной версии можно сохранить до {FREE_MAX_SAVED_CROSSHAIRS} прицелов. Откройте GameEdit PRO для безлимита.",
-                )
             return self._crosshair.save_crosshair(dict(payload))
 
         return self._wrap(_save)
@@ -481,15 +492,9 @@ class AppBridge:
 
     def import_crosshairs(self, payload: dict[str, Any]) -> dict[str, Any]:
         def _import() -> dict[str, Any]:
-            is_pro = self._is_pro()
-            if not is_pro and len(self._crosshair.list_saved()) >= FREE_MAX_SAVED_CROSSHAIRS:
-                raise ProRequiredError(
-                    "unlimited_storage",
-                    f"Достигнут лимит Free ({FREE_MAX_SAVED_CROSSHAIRS} прицела). Импорт дополнительных прицелов доступен в GameEdit PRO.",
-                )
             return self._crosshair.import_saved_json(
                 str(payload["content"]),
-                max_total=None if is_pro else FREE_MAX_SAVED_CROSSHAIRS,
+                max_total=None,
             )
 
         return self._wrap(_import)
@@ -497,24 +502,12 @@ class AppBridge:
     def list_crosshair_catalog(self) -> dict[str, Any]:
         return self._wrap(self._crosshair.list_catalog)
 
-    # --- Google OAuth Accounts & themes ---
+    # --- Local workspace profile, themes & portable backup ---
 
-    def _handle_google_authenticated(self, profile: dict[str, Any]) -> dict[str, Any]:
-        self._store.upsert_google_account(profile)
-        self._hotkeys.update_config(self._store.get_crosshair_hotkeys())
-        self._watcher.update_config(self._store.get_game_watcher_config())
-        return self._account_bundle()
-
-    def _account_bundle(self) -> dict[str, Any]:
-        lic = self._license_payload()
+    def _workspace_bundle(self) -> dict[str, Any]:
         return {
             "modules": self._visible_modules(),
             "active_account": self._store.get_active_account(),
-            "accounts": self._store.list_accounts(),
-            "is_admin": self._is_admin(),
-            "google_auth": self._google_auth.get_config_status(),
-            "license": lic,
-            "ads": self._ads_payload(is_pro=bool(lic.get("is_pro"))),
             "preferences": self._store.get_preferences(),
             "crosshair_settings": self._store.get_crosshair_settings(),
             "crosshair_hotkeys": self._store.get_crosshair_hotkeys(),
@@ -522,133 +515,47 @@ class AppBridge:
             "presets": self._profiles.list_presets(),
             "history": self._store.list_history(),
             "game_watcher": self._watcher.get_status(),
-            "game_watcher_pro_only": self._monetization.is_game_watcher_pro_only(),
         }
 
-    # --- PRO Licensing, Checkout, Ads & Owner Admin endpoints ---
+    def open_support_url(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        def _open() -> dict[str, Any]:
+            data = payload or {}
+            target = str(data.get("target") or "github").strip().lower()
+            tier = str(data.get("tier") or "").strip().lower()
+            info = self._support_info()
+            if target == "github":
+                url = info["github_url"]
+            elif target == "telegram":
+                url = info["telegram_url"]
+                if tier in _ALLOWED_SUPPORT_TIERS:
+                    url = f"{url}?start={tier}"
+            elif target == "donationalerts":
+                url = info["donation_alerts_url"]
+                if not url:
+                    raise ValueError("Страница DonationAlerts пока не настроена.")
+            else:
+                raise ValueError(f"Неизвестный адрес поддержки: '{target}'.")
+            return {"opened": bool(self._open_browser(url)), "url": url}
 
-    def get_license_status(self) -> dict[str, Any]:
-        return self._wrap(self._license_payload)
+        return self._wrap(_open)
 
-    def activate_license(self, payload: dict[str, Any]) -> dict[str, Any]:
-        def _activate() -> dict[str, Any]:
-            key = str(payload.get("key") or "").strip()
-            self._licensing.activate(
-                key,
-                active_email=self._active_email(),
-            )
-            self._monetization.mark_key_used(key)
-            return self._account_bundle()
-
-        return self._wrap(_activate)
-
-    def deactivate_license(self) -> dict[str, Any]:
-        def _deactivate() -> dict[str, Any]:
-            self._licensing.deactivate(active_email=self._active_email())
-            return self._account_bundle()
-
-        return self._wrap(_deactivate)
-
-    def open_pro_payment(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
-        plan_id = str((payload or {}).get("plan_id") or "pro_yearly").strip()
-        return self._wrap(
-            lambda: self._monetization.open_plan_payment(
-                plan_id,
-                user_email=self._active_email(),
-            )
-        )
-
-    def open_ad_url(self, payload: dict[str, Any]) -> dict[str, Any]:
-        slot_id = str(payload.get("slot_id") or "").strip()
-        return self._wrap(lambda: self._monetization.open_ad_url(slot_id))
-
-    def get_admin_dashboard(self) -> dict[str, Any]:
-        return self._wrap(
-            lambda: self._monetization.get_admin_dashboard(self._require_admin_account())
-        )
-
-    def admin_import_owner_key(self, payload: dict[str, Any]) -> dict[str, Any]:
-        return self._wrap(
-            lambda: self._monetization.import_owner_private_key(
-                self._require_admin_account(),
-                hex_seed=str((payload or {}).get("hex_seed") or ""),
-            )
-        )
-
-    def admin_clear_owner_key(self) -> dict[str, Any]:
-        return self._wrap(
-            lambda: self._monetization.clear_owner_private_key(self._require_admin_account())
-        )
-
-    def admin_save_config(self, payload: dict[str, Any]) -> dict[str, Any]:
-        def _save() -> dict[str, Any]:
-            dashboard = self._monetization.update_admin_config(
-                self._require_admin_account(),
-                dict(payload or {}),
-            )
-            return {"dashboard": dashboard, "bundle": self._account_bundle()}
-
-        return self._wrap(_save)
-
-    def admin_mint_keys(self, payload: dict[str, Any]) -> dict[str, Any]:
-        def _mint() -> dict[str, Any]:
-            days_raw = payload.get("days")
-            days_val = int(days_raw) if days_raw not in (None, "", 0, "0") else None
-            return self._monetization.mint_keys(
-                self._require_admin_account(),
-                plan=str(payload.get("plan") or "pro_lifetime"),
-                days=days_val,
-                email=str(payload.get("email") or ""),
-                count=int(payload.get("count") or 1),
-                note=str(payload.get("note") or ""),
-            )
-
-        return self._wrap(_mint)
-
-    def admin_delete_issued_key(self, payload: dict[str, Any]) -> dict[str, Any]:
+    def export_workspace(self) -> dict[str, Any]:
         return self._wrap(
             lambda: {
-                "issued_keys": self._monetization.delete_issued_key(
-                    self._require_admin_account(),
-                    str(payload.get("key") or ""),
-                )
+                "filename": "gameedit-backup.gameedit",
+                "content": self._store.export_workspace_json(),
             }
         )
 
-    def admin_clear_issued_keys(self) -> dict[str, Any]:
-        return self._wrap(
-            lambda: {
-                "issued_keys": self._monetization.clear_issued_keys(
-                    self._require_admin_account()
-                )
-            }
-        )
-
-    def admin_grant_self_pro(self) -> dict[str, Any]:
-        def _grant() -> dict[str, Any]:
-            active = self._require_admin_account()
-            res = self._monetization.mint_keys(
-                active,
-                plan="pro_lifetime",
-                email=str(active.get("email") or ""),
-                count=1,
-                note="Owner self-activation",
-                record_in_log=False,
-            )
-            key = res["created"][0]["key"]
-            self._licensing.activate(key, active_email=self._active_email())
-            return {"bundle": self._account_bundle(), "key": key}
-
-        return self._wrap(_grant)
-
-    def sync_remote_config(self) -> dict[str, Any]:
-        def _sync() -> dict[str, Any]:
-            res = self._monetization.sync_remote_config()
-            if res.get("updated"):
-                res["bundle"] = self._account_bundle()
+    def import_workspace(self, payload: dict[str, Any]) -> dict[str, Any]:
+        def _imp() -> dict[str, Any]:
+            res = self._store.import_workspace_json(str((payload or {}).get("content") or ""))
+            self._hotkeys.update_config(self._store.get_crosshair_hotkeys())
+            self._watcher.update_config(self._store.get_game_watcher_config())
+            res["bundle"] = self._workspace_bundle()
             return res
 
-        return self._wrap(_sync)
+        return self._wrap(_imp)
 
     # --- In-place App Updater (no Setup wizard) ---
 
@@ -663,110 +570,17 @@ class AppBridge:
             lambda: self._updater.start_update(on_ready_to_restart=self._on_close_request)
         )
 
-    def admin_export_signed_config(self) -> dict[str, Any]:
-        return self._wrap(
-            lambda: self._monetization.export_signed_remote_config(self._require_admin_account())
-        )
-
-    def admin_publish_gist(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
-        def _publish() -> dict[str, Any]:
-            data = payload or {}
-            res = self._monetization.publish_to_github_gist(
-                self._require_admin_account(),
-                github_token=str(data.get("github_token") or ""),
-                gist_id=str(data.get("gist_id") or ""),
-            )
-            res["bundle"] = self._account_bundle()
-            return res
-
-        return self._wrap(_publish)
-
-    def list_accounts(self) -> dict[str, Any]:
-        return self._wrap(self._store.list_accounts)
-
-    def get_google_auth_config(self) -> dict[str, Any]:
-        return self._wrap(self._google_auth.get_config_status)
-
-    def save_google_oauth_config(self, payload: dict[str, Any]) -> dict[str, Any]:
-        def _save() -> dict[str, Any]:
-            raw_json = str(payload.get("json_content") or "").strip()
-            if raw_json:
-                return self._google_auth.import_config_json(raw_json)
-            return self._google_auth.save_config(
-                client_id=str(payload.get("client_id") or ""),
-                client_secret=str(payload.get("client_secret") or ""),
-            )
-
-        return self._wrap(_save)
-
-    def clear_google_oauth_config(self) -> dict[str, Any]:
-        return self._wrap(self._google_auth.clear_config)
-
-    def start_google_auth(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
-        login_hint = str((payload or {}).get("login_hint") or "").strip() or None
-        return self._wrap(lambda: self._google_auth.start_auth(login_hint=login_hint))
-
-    def get_google_auth_status(self) -> dict[str, Any]:
-        return self._wrap(self._google_auth.get_auth_status)
-
-    def cancel_google_auth(self) -> dict[str, Any]:
-        return self._wrap(self._google_auth.cancel_auth)
-
-    def refresh_google_account(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
-        def _refresh() -> dict[str, Any]:
-            target_id = str((payload or {}).get("account_id") or "").strip()
-            accounts = self._store.list_accounts()
-            target = (
-                next((a for a in accounts if a["id"] == target_id), None)
-                if target_id
-                else self._store.get_active_account()
-            )
-            if not target or not target.get("google_sub"):
-                raise ValueError("Нет активного аккаунта Google для обновления.")
-            profile = self._google_auth.refresh_profile(str(target["google_sub"]))
-            self._store.upsert_google_account(profile)
-            return self._account_bundle()
-
-        return self._wrap(_refresh)
-
-    def sign_out_google_account(self, payload: dict[str, Any]) -> dict[str, Any]:
-        def _sign_out() -> dict[str, Any]:
-            account_id = str(payload.get("account_id") or "").strip()
-            if not account_id:
-                active = self._store.get_active_account()
-                account_id = str(active["id"])
-            google_sub = self._store.sign_out_google_account(account_id)
-            if google_sub:
-                self._google_auth.revoke_and_sign_out(google_sub)
-            self._hotkeys.update_config(self._store.get_crosshair_hotkeys())
-            self._watcher.update_config(self._store.get_game_watcher_config())
-            return self._account_bundle()
-
-        return self._wrap(_sign_out)
-
-    def open_google_url(self, payload: dict[str, Any]) -> dict[str, Any]:
-        url = str(payload.get("url") or "").strip()
-        return self._wrap(lambda: {"opened": self._google_auth.open_external_url(url)})
-
-    def switch_account(self, payload: dict[str, Any]) -> dict[str, Any]:
-        def _switch() -> dict[str, Any]:
-            self._store.switch_account(str(payload["account_id"]))
-            self._hotkeys.update_config(self._store.get_crosshair_hotkeys())
-            self._watcher.update_config(self._store.get_game_watcher_config())
-            return self._account_bundle()
-
-        return self._wrap(_switch)
-
     def update_account(self, payload: dict[str, Any]) -> dict[str, Any]:
         def _update() -> dict[str, Any]:
             custom_theme = payload.get("custom_theme")
             self._store.update_account(
                 account_id=str(payload["account_id"]) if payload.get("account_id") else None,
+                name=str(payload["name"]) if payload.get("name") is not None else None,
                 theme=str(payload["theme"]) if payload.get("theme") is not None else None,
                 custom_theme=custom_theme if isinstance(custom_theme, dict) else None,
                 logo=str(payload["logo"]) if payload.get("logo") is not None else None,
             )
-            return self._account_bundle()
+            return self._workspace_bundle()
 
         return self._wrap(_update)
 
@@ -775,9 +589,189 @@ class AppBridge:
     def get_tweaks_state(self) -> dict[str, Any]:
         return self._wrap(self._windows_tweaks.get_state)
 
+    def get_preflight_diagnostics(self) -> dict[str, Any]:
+        return self._wrap(self._windows_tweaks.get_preflight_diagnostics)
+
+    def get_hardware_profile(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        force = bool((payload or {}).get("force_refresh", False))
+        return self._wrap(lambda: self._hardware.get_profile(force_refresh=force))
+
+    def get_upgrade_advisor(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        data = payload or {}
+        game_id = str(data.get("game_id") or "cs2").strip().lower()
+        force = bool(data.get("force_refresh", False))
+        return self._wrap(lambda: self._hardware.get_upgrade_advisor(game_id, force_refresh=force))
+
+    def analyze_disk_space(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        def _exec() -> dict[str, Any]:
+            drive = str((payload or {}).get("drive") or "").strip() or None
+            return analyze_disk_space(drive=drive)
+
+        return self._wrap(_exec)
+
+    def open_disk_path(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return self._wrap(lambda: open_disk_path(str((payload or {}).get("path") or "")))
+
+    def open_windows_storage(self) -> dict[str, Any]:
+        return self._wrap(open_windows_storage_settings)
+
+    def clean_app_caches(self) -> dict[str, Any]:
+        return self._wrap(clean_app_caches)
+
+    def scan_shader_caches(self) -> dict[str, Any]:
+        return self._wrap(scan_shader_caches)
+
+    def clean_shader_caches(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        raw_ids = (payload or {}).get("group_ids")
+        group_ids = list(raw_ids) if isinstance(raw_ids, list) and raw_ids else None
+        return self._wrap(lambda: clean_shader_caches(group_ids))
+
+    def get_system_checklist(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        force = bool((payload or {}).get("force_refresh", False))
+        return self._wrap(
+            lambda: run_system_checklist(
+                hardware_profile=self._hardware.get_profile(force_refresh=force),
+                tweaks_engine=self._windows_tweaks._engine,
+            )
+        )
+
+    def get_rollback_overview(self) -> dict[str, Any]:
+        return self._wrap(self._rollback_center.get_overview)
+
+    def rollback_item(self, payload: dict[str, Any]) -> dict[str, Any]:
+        data = payload or {}
+        return self._wrap(
+            lambda: self._rollback_center.rollback_item(
+                str(data.get("kind") or ""),
+                str(data.get("id") or ""),
+            )
+        )
+
+    def rollback_all(self) -> dict[str, Any]:
+        return self._wrap(self._rollback_center.rollback_all)
+
+    def parse_fps_log(self, payload: dict[str, Any]) -> dict[str, Any]:
+        data = payload or {}
+        return self._wrap(
+            lambda: parse_fps_log(
+                str(data.get("content") or ""),
+                filename=str(data.get("filename") or ""),
+            )
+        )
+
+    def compare_fps_logs(self, payload: dict[str, Any]) -> dict[str, Any]:
+        data = payload or {}
+        return self._wrap(
+            lambda: compare_fps_logs(
+                str(data.get("before_content") or ""),
+                str(data.get("after_content") or ""),
+                before_name=str(data.get("before_name") or "До настройки"),
+                after_name=str(data.get("after_name") or "После настройки"),
+            )
+        )
+
+    # --- Live FPS & Hardware OSD Overlay endpoints ---
+
+    def get_fps_overlay_state(self) -> dict[str, Any]:
+        return self._wrap(self._fps_overlay.get_state)
+
+    def start_fps_overlay(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        def _exec() -> dict[str, Any]:
+            saved_cfg = (
+                self._store.update_fps_overlay_config(payload)
+                if isinstance(payload, dict) and payload
+                else self._store.get_fps_overlay_config()
+            )
+            return self._fps_overlay.start(saved_cfg)
+
+        return self._wrap(_exec)
+
+    def update_fps_overlay(self, payload: dict[str, Any]) -> dict[str, Any]:
+        def _exec() -> dict[str, Any]:
+            saved_cfg = self._store.update_fps_overlay_config(payload or {})
+            return self._fps_overlay.update(saved_cfg)
+
+        return self._wrap(_exec)
+
+    def stop_fps_overlay(self) -> dict[str, Any]:
+        return self._wrap(self._fps_overlay.stop)
+
+    def get_fps_telemetry(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        ensure = bool((payload or {}).get("ensure_telemetry", False))
+        return self._wrap(lambda: self._fps_overlay.get_live_snapshot(ensure_telemetry=ensure))
+
+    def start_fps_recording(self) -> dict[str, Any]:
+        return self._wrap(self._fps_overlay.telemetry.start_benchmark)
+
+    def stop_fps_recording(self) -> dict[str, Any]:
+        return self._wrap(self._fps_overlay.telemetry.stop_benchmark)
+
+    def enable_fps_fullscreen_compat(self) -> dict[str, Any]:
+        def _exec() -> dict[str, Any]:
+            res = enable_fullscreen_overlay_compatibility()
+            state = self._fps_overlay.get_state()
+            return {**res, "state": state}
+
+        return self._wrap(_exec)
+
+    def list_fps_attachable_apps(self) -> dict[str, Any]:
+        return self._wrap(list_attachable_windows)
+
+    def set_windows_autostart(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        def _exec() -> dict[str, Any]:
+            enabled = bool((payload or {}).get("enabled", False))
+            res = set_windows_autostart_enabled(enabled)
+            return {**res, "state": self._fps_overlay.get_state(include_live=False)}
+
+        return self._wrap(_exec)
+
+    def empty_recycle_bin(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        def _exec() -> dict[str, Any]:
+            drive = str((payload or {}).get("drive") or "").strip() or None
+            return empty_recycle_bin(drive=drive)
+
+        return self._wrap(_exec)
+
+    def recycle_disk_item(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return self._wrap(lambda: recycle_disk_item(str((payload or {}).get("path") or "")))
+
+    def list_startup_items(self) -> dict[str, Any]:
+        return self._wrap(self._startup_manager.list_items)
+
+    def set_startup_item(self, payload: dict[str, Any]) -> dict[str, Any]:
+        def _exec() -> dict[str, Any]:
+            return self._startup_manager.set_item_enabled(
+                scope=str(payload["scope"]),
+                name=str(payload["name"]),
+                enabled=bool(payload["enabled"]),
+            )
+
+        return self._wrap(_exec)
+
+    def list_uwp_apps(self) -> dict[str, Any]:
+        return self._wrap(self._uwp_manager.list_apps)
+
+    def remove_uwp_apps(self, payload: dict[str, Any]) -> dict[str, Any]:
+        def _exec() -> dict[str, Any]:
+            raw_ids = (payload or {}).get("app_ids")
+            app_ids = list(raw_ids) if isinstance(raw_ids, list) else []
+            deprovision = bool((payload or {}).get("deprovision", False))
+            return self._uwp_manager.remove_apps(app_ids, deprovision=deprovision)
+
+        return self._wrap(_exec)
+
+    def benchmark_dns(self) -> dict[str, Any]:
+        return self._wrap(benchmark_dns_providers)
+
+    def apply_dns_provider(self, payload: dict[str, Any]) -> dict[str, Any]:
+        def _exec() -> dict[str, Any]:
+            provider_id = str((payload or {}).get("provider_id") or "").strip().lower()
+            return apply_dns_provider(provider_id, is_admin=self._windows_tweaks._engine.is_admin)
+
+        return self._wrap(_exec)
+
     def set_tweak(self, payload: dict[str, Any]) -> dict[str, Any]:
         def _exec() -> dict[str, Any]:
-            self._require_pro("windows_tweaks")
             return self._windows_tweaks.set_tweak(
                 tweak_id=str(payload["id"]),
                 enabled=bool(payload["enabled"]),
@@ -787,21 +781,18 @@ class AppBridge:
 
     def apply_gaming_tweaks(self) -> dict[str, Any]:
         def _exec() -> dict[str, Any]:
-            self._require_pro("windows_tweaks")
             return self._windows_tweaks.apply_gaming_preset()
 
         return self._wrap(_exec)
 
     def revert_all_tweaks(self) -> dict[str, Any]:
         def _exec() -> dict[str, Any]:
-            self._require_pro("windows_tweaks")
             return self._windows_tweaks.revert_all()
 
         return self._wrap(_exec)
 
     def run_tweak_action(self, payload: dict[str, Any]) -> dict[str, Any]:
         def _exec() -> dict[str, Any]:
-            self._require_pro("windows_tweaks")
             action_id = str(payload["action"])
             res = self._windows_tweaks.run_action(action_id)
             if action_id == "elevate_admin" and res.get("elevated") and self._on_close_request:
@@ -886,7 +877,8 @@ class AppBridge:
         data = payload or {}
         exes = data.get("processes") if isinstance(data.get("processes"), list) else []
         flush_dns = bool(data.get("flush_dns", False))
-        return self._wrap(lambda: run_game_boost(exes, flush_dns=flush_dns))
+        trim_ram = bool(data.get("trim_ram", False))
+        return self._wrap(lambda: run_game_boost(exes, flush_dns=flush_dns, trim_ram=trim_ram))
 
     # --- System Tray helpers ---
 
@@ -904,6 +896,39 @@ class AppBridge:
             return {"hidden": ok, "tray_available": True}
 
         return self._wrap(_hide)
+
+    def window_minimize(self) -> dict[str, Any]:
+        return self._wrap(
+            lambda: self._window_minimize_handler() if self._window_minimize_handler else {"minimized": False}
+        )
+
+    def window_toggle_maximize(self) -> dict[str, Any]:
+        return self._wrap(
+            lambda: self._window_toggle_maximize_handler() if self._window_toggle_maximize_handler else {"maximized": False}
+        )
+
+    def window_close(self) -> dict[str, Any]:
+        return self._wrap(lambda: self._window_close_handler() if self._window_close_handler else {"action": "none"})
+
+    def window_get_state(self) -> dict[str, Any]:
+        return self._wrap(
+            lambda: self._window_state_handler()
+            if self._window_state_handler
+            else {"frameless": False, "maximized": False, "rect": None}
+        )
+
+    def window_set_bounds(self, payload: dict[str, Any]) -> dict[str, Any]:
+        def _exec() -> dict[str, Any]:
+            if not self._window_set_bounds_handler:
+                return {"ok": False}
+            return self._window_set_bounds_handler(
+                int(payload["x"]),
+                int(payload["y"]),
+                int(payload["w"]),
+                int(payload["h"]),
+            )
+
+        return self._wrap(_exec)
 
     def toggle_overlay_from_tray(self) -> bool:
         try:
@@ -950,7 +975,7 @@ class AppBridge:
     # --- Game Watcher endpoints ---
 
     def get_watcher_status(self) -> dict[str, Any]:
-        return self._wrap(self._watcher.get_status)
+        return self._wrap(lambda: self._watcher.get_status_fresh(max_age_sec=1.5))
 
     def scan_running_games(self) -> dict[str, Any]:
         return self._wrap(lambda: self._watcher.scan_once())
@@ -958,8 +983,6 @@ class AppBridge:
     def update_watcher_config(self, payload: dict[str, Any]) -> dict[str, Any]:
         def _upd() -> dict[str, Any]:
             raw = dict(payload or {})
-            if self._monetization.is_game_watcher_pro_only() and raw.get("enabled", True):
-                self._require_pro("game_watcher")
             try:
                 saved = self._store.update_game_watcher_config(raw)
             except OSError:
@@ -972,8 +995,6 @@ class AppBridge:
 
     def set_watcher_rule(self, payload: dict[str, Any]) -> dict[str, Any]:
         def _set() -> dict[str, Any]:
-            if self._monetization.is_game_watcher_pro_only():
-                self._require_pro("game_watcher")
             game_id = str(payload["game_id"]).strip().lower()
             cfg = self._store.get_game_watcher_config()
             rules = dict(cfg.get("rules") or {})
@@ -1027,7 +1048,7 @@ class AppBridge:
         except Exception:
             pass
         try:
-            self._google_auth.shutdown()
+            self._fps_overlay.shutdown()
         except Exception:
             pass
 
@@ -1110,7 +1131,6 @@ class AppBridge:
 
     def auto_optimize_game(self, payload: dict[str, Any]) -> dict[str, Any]:
         def _exec() -> dict[str, Any]:
-            self._require_pro("game_optimizer")
             return self._games_hub.auto_optimize(
                 game_id=str(payload["game_id"]),
                 profile=str(payload.get("profile", "esports")),
@@ -1121,14 +1141,12 @@ class AppBridge:
 
     def restore_game_optimization(self, payload: dict[str, Any]) -> dict[str, Any]:
         def _exec() -> dict[str, Any]:
-            self._require_pro("game_optimizer")
             return self._games_hub.restore_optimization(str(payload["game_id"]))
 
         return self._wrap(_exec)
 
     def pick_and_optimize_game(self, payload: dict[str, Any]) -> dict[str, Any]:
         def _pick() -> dict[str, Any]:
-            self._require_pro("game_optimizer")
             if not self._open_file_dialog_handler:
                 raise RuntimeError("Выбор файла вручную доступен в десктопном окне GameEdit.")
             chosen = self._open_file_dialog_handler()
@@ -1153,24 +1171,27 @@ class AppBridge:
         )
 
     def build_game_config(self, payload: dict[str, Any]) -> dict[str, Any]:
-        return self._wrap(
-            lambda: self._games_hub.build_game_config(
+        def _build() -> dict[str, Any]:
+            return self._games_hub.build_game_config(
                 str(payload["game_id"]),
                 dict(payload),
             )
-        )
+
+        return self._wrap(_build)
 
     def install_game_config(self, payload: dict[str, Any]) -> dict[str, Any]:
-        return self._wrap(
-            lambda: self._games_hub.install_game_config(
+        def _install() -> dict[str, Any]:
+            return self._games_hub.install_game_config(
                 str(payload["game_id"]),
                 dict(payload),
                 file_id=str(payload["file_id"]) if payload.get("file_id") else None,
                 custom_dir=str(payload["custom_dir"]) if payload.get("custom_dir") else None,
             )
-        )
+
+        return self._wrap(_install)
 
     def restore_game_config(self, payload: dict[str, Any]) -> dict[str, Any]:
-        return self._wrap(
-            lambda: self._games_hub.restore_game_config(str(payload["game_id"]))
-        )
+        def _restore() -> dict[str, Any]:
+            return self._games_hub.restore_game_config(str(payload["game_id"]))
+
+        return self._wrap(_restore)

@@ -17,9 +17,9 @@ from app.core.security import sanitize_export_filename
 from app.storage.store import LocalStore
 
 
-def test_all_14_games_have_builder_schemas_and_build_cleanly() -> None:
+def test_all_15_games_have_builder_schemas_and_build_cleanly() -> None:
     assert set(CONFIG_BUILDER_SCHEMAS.keys()) == set(GAME_OPT_SPECS.keys())
-    assert len(CONFIG_BUILDER_SCHEMAS) == 14
+    assert len(CONFIG_BUILDER_SCHEMAS) == 15
 
     for gid in CONFIG_BUILDER_SCHEMAS:
         schema = get_builder_schema(gid)
@@ -187,6 +187,7 @@ def test_bridge_config_builder_endpoints_end_to_end(tmp_path: Path) -> None:
     assert schema_res["data"]["game_id"] == "apex"
     assert schema_res["data"]["native_binds"] is True
 
+    # Config Builder is completely free (no PRO activation required)
     build_res = bridge.build_game_config(
         {
             "game_id": "apex",

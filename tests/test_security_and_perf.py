@@ -11,12 +11,9 @@ import pytest
 from app.api.bridge import AppBridge
 from app.config import CONFIG
 from app.core.game_optimizer import GameAutoOptimizer
-from app.core.google_auth import GoogleAuthService, _default_fetch_avatar_data_url
 from app.core.security import (
     resolve_system_binary,
     sanitize_export_filename,
-    seal_oauth_payload,
-    unseal_oauth_payload,
     validate_game_config_path,
 )
 from app.storage.store import LocalStore
@@ -84,29 +81,22 @@ def test_backup_restore_blocks_manifest_path_traversal(tmp_path: Path) -> None:
         opt.restore("valorant")
 
 
-def test_sealed_oauth_payload_and_no_plaintext_bundled_secret() -> None:
-    blob = seal_oauth_payload("12345-test.apps.googleusercontent.com", "GOCSPX-secret-value")
-    assert b"GOCSPX-secret-value" not in blob
-    assert b"12345-test" not in blob
-    cid, secret = unseal_oauth_payload(blob)
-    assert cid == "12345-test.apps.googleusercontent.com"
-    assert secret == "GOCSPX-secret-value"
-
-    with pytest.raises(ValueError):
-        unseal_oauth_payload(b"BAD_HEADER_DATA")
-
-    # Plaintext bundled OAuth JSON must not sit in app/data/
+def test_no_oauth_or_secret_blobs_in_open_source_repo() -> None:
+    # No Google OAuth binaries, client secrets, or legacy licensing/ad modules remain in the repo
     assert not (CONFIG.base_dir / "app" / "data" / "google_oauth.json").exists()
-    if (CONFIG.base_dir / "app" / "data" / "oauth.dat").exists():
-        svc = GoogleAuthService(data_dir=CONFIG.user_data_dir)
-        cfg = svc.load_config()
-        assert cfg.is_configured is True
+    assert not (CONFIG.base_dir / "app" / "data" / "oauth.dat").exists()
+    assert not (CONFIG.base_dir / "app" / "data" / "monetization.json").exists()
+    assert not (CONFIG.base_dir / "app" / "core" / "google_auth.py").exists()
+    assert not (CONFIG.base_dir / "app" / "core" / "licensing.py").exists()
+    assert not (CONFIG.base_dir / "app" / "core" / "monetization.py").exists()
+    assert not (CONFIG.ui_dir / "js" / "ads.js").exists()
+    assert not (CONFIG.ui_dir / "js" / "modules" / "admin.js").exists()
 
-
-def test_avatar_download_ssrf_guard() -> None:
-    assert _default_fetch_avatar_data_url("http://127.0.0.1:8765/secret") == ""
-    assert _default_fetch_avatar_data_url("https://evil.example.com/avatar.png") == ""
-    assert _default_fetch_avatar_data_url("file:///C:/Windows/win.ini") == ""
+    # CSP must not whitelist external Google avatar hosts anymore
+    index_html = (CONFIG.ui_dir / "index.html").read_text(encoding="utf-8")
+    main_py = (CONFIG.base_dir / "main.py").read_text(encoding="utf-8")
+    assert "googleusercontent.com" not in index_html
+    assert "googleusercontent.com" not in main_py
 
 
 def test_import_size_limits_prevent_dos(tmp_path: Path) -> None:
@@ -273,7 +263,6 @@ def test_game_watcher_persists_across_store_reload_and_exits_cleanly(tmp_path: P
 
 def test_tarkov_bom_json_patch_and_free_import_cap_and_secret_packaging_guard(tmp_path: Path) -> None:
     from app.core.config_builder import ConfigBuilderService
-    from app.core.google_auth import _unprotect_bytes
     from owner_tools.package_update import package_update
 
     # 1. Tarkov Graphics.ini with UTF-8 BOM preserves DisplayIndex and updates Resolution
@@ -298,24 +287,89 @@ def test_tarkov_bom_json_patch_and_free_import_cap_and_secret_packaging_guard(tm
     assert patched["DisplaySettings"]["DisplayIndex"] == 1
     assert patched["DisplaySettings"]["Resolution"] == {"Width": 2560, "Height": 1440}
 
-    # 2. Free tier batch import cannot exceed FREE_MAX_PRESETS (3)
+    # 2. Batch import allows full preset storage (no arbitrary 3-preset cap)
     bridge = AppBridge(store=LocalStore(data_dir=tmp_path / "store"))
     try:
         items = [{"name": f"P{i}", "game_id": "cs2", "sensitivity": 1.0 + i * 0.1, "dpi": 800} for i in range(10)]
         res = bridge.import_presets({"content": json.dumps({"presets": items})})
         assert res["ok"] is True
-        assert len(res["data"]["presets"]) <= 3
+        assert len(res["data"]["presets"]) == 10
     finally:
         bridge.shutdown()
 
-    # 3. Unencrypted b64: token blobs are rejected on Windows
-    if sys.platform == "win32":
-        assert _unprotect_bytes("b64:eyJhY2Nlc3NfdG9rZW4iOiJmb3JnZWQifQ==") == b""
-
-    # 4. package_update refuses to pack if a secret file is inside dist/
+    # 3. package_update refuses to pack if any secret file is inside dist/
     bad_dist = tmp_path / "dist_bad"
     (bad_dist / "_internal").mkdir(parents=True)
     (bad_dist / "GameEdit.exe").write_bytes(b"MZ")
-    (bad_dist / "_internal" / "admin_emails.json").write_text("[]", encoding="utf-8")
+    (bad_dist / "_internal" / "oauth.dat").write_bytes(b"SECRET")
     with pytest.raises(PermissionError):
         package_update(dist_dir=bad_dist, out_dir=tmp_path / "out", version="1.1.0")
+
+
+def test_pyinstaller_spec_keeps_all_pywebview_edgechromium_runtimes() -> None:
+    """pywebview's edgechromium.py calls interop_dll_path() for win-arm64, win-x64, and win-x86."""
+    spec_text = (CONFIG.base_dir / "GameEdit.spec").read_text(encoding="utf-8")
+    for arch in ("win-arm64", "win-x64", "win-x86"):
+        assert f"runtimes/{arch}/" not in spec_text
+        assert f"runtimes\\\\{arch}\\\\" not in spec_text
+
+
+def test_single_instance_guard_blocks_second_launch_and_signals_primary() -> None:
+    import threading
+    import uuid
+
+    from app.core.single_instance import SingleInstanceGuard
+
+    uid = uuid.uuid4().hex
+    mutex = rf"Local\GameEdit_Test_Mutex_{uid}"
+    event = rf"Local\GameEdit_Test_Event_{uid}"
+
+    activated = threading.Event()
+    primary = SingleInstanceGuard(mutex_name=mutex, event_name=event)
+    secondary = SingleInstanceGuard(mutex_name=mutex, event_name=event)
+    try:
+        assert primary.acquire() is True
+        primary.start_activation_listener(activated.set)
+
+        if sys.platform == "win32":
+            assert secondary.acquire() is False
+            assert secondary.signal_existing_instance("GameEdit_NonExistent_TestTitle") is True
+            assert activated.wait(timeout=2.0) is True
+    finally:
+        secondary.release()
+        primary.release()
+
+    reacquired = SingleInstanceGuard(mutex_name=mutex, event_name=event)
+    try:
+        assert reacquired.acquire() is True
+    finally:
+        reacquired.release()
+
+
+def test_ui_labels_and_installer_clean_of_removed_badges_and_legacy_copy() -> None:
+    from app.core.fps_overlay import normalize_target_process
+
+    settings_js = (CONFIG.ui_dir / "js" / "modules" / "settings.js").read_text(encoding="utf-8")
+    pro_ui_js = (CONFIG.ui_dir / "js" / "pro-ui.js").read_text(encoding="utf-8")
+    index_html = (CONFIG.ui_dir / "index.html").read_text(encoding="utf-8")
+    fps_overlay_py = (CONFIG.base_dir / "app" / "core" / "fps_overlay.py").read_text(encoding="utf-8")
+    iss_text = (CONFIG.base_dir / "installer" / "GameEdit.iss").read_text(encoding="utf-8")
+
+    # No "Open Source" or "100% локально" UI labels remain
+    for content in (settings_js, pro_ui_js, index_html):
+        assert "Open Source" not in content
+        assert "100% локально" not in content
+
+    # Installer upgrade copy has no stale Google/PRO references
+    assert "Google" not in iss_text
+    assert "PRO-лицензия" not in iss_text
+    assert "PRO licenses" not in iss_text
+
+    # FPS autostart resolves schtasks via System32 (never raw PATH) and sanitizes target process names
+    assert 'resolve_system_binary("schtasks.exe")' in fps_overlay_py
+    assert '["schtasks"' not in fps_overlay_py
+    assert normalize_target_process('..\\..\\CS2.exe"\x00') == "cs2.exe"
+    assert normalize_target_process("valorant") == "valorant.exe"
+
+
+

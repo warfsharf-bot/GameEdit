@@ -343,3 +343,24 @@ def test_swap_script_escapes_single_quotes(tmp_path: Path) -> None:
     )
     assert "O''Reilly" in script
     assert "$ParentPid = 12345" in script
+
+
+def test_up_to_date_ahead_of_release_hides_stale_notes(tmp_path: Path) -> None:
+    older_release = {
+        "tag_name": "v1.0.0",
+        "body": "## GameEdit 1.0.0\nПервая публичная версия.",
+        "published_at": "2026-12-01T12:00:00Z",
+        "assets": [],
+    }
+    svc = AppUpdaterService(
+        current_version="1.1.0",
+        updates_dir=tmp_path / "updates",
+        install_dir=tmp_path / "install",
+        is_frozen=True,
+        http_get_text=lambda _url: json.dumps(older_release),
+    )
+    st = svc.check_for_updates()
+    assert st["status"] == "up_to_date"
+    assert st["update_available"] is False
+    assert st["latest_version"] == "1.1.0"
+    assert st["release_notes"] == ""

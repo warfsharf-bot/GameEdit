@@ -111,7 +111,7 @@ def test_bridge_and_local_store(tmp_path: Path, registry: GameRegistry) -> None:
     boot = bridge.get_bootstrap()
     assert boot["ok"] is True
     assert len(boot["data"]["games"]) >= 20
-    assert len(boot["data"]["modules"]) == 7
+    assert len(boot["data"]["modules"]) == 8
 
     conv = bridge.convert(
         {

@@ -1,5 +1,6 @@
 /** Client-side modular router with main + bottom-pinned sidebar navigation. */
 
+import { translateDom } from "./i18n.js";
 import { escapeHtml, iconSvg } from "./ui-helpers.js";
 
 export class ModuleRouter {
@@ -48,7 +49,13 @@ export class ModuleRouter {
   }
 
   renderNav() {
-    const mainMods = this.modules.filter((m) => m.position !== "bottom");
+    const mainMods = this.modules
+      .filter((m) => m.position !== "bottom")
+      .sort((a, b) => {
+        if (a.id === "profiles" && b.id !== "profiles") return 1;
+        if (b.id === "profiles" && a.id !== "profiles") return -1;
+        return (a.order ?? 0) - (b.order ?? 0);
+      });
     const bottomMods = this.modules.filter((m) => m.position === "bottom");
 
     this.navEl.innerHTML = this._buildNavButtons(mainMods);
@@ -104,5 +111,6 @@ export class ModuleRouter {
         navigate: (id, nextParams) => this.navigate(id, nextParams),
       });
     }
+    translateDom(document.body);
   }
 }
