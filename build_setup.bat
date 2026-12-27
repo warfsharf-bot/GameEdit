@@ -9,7 +9,7 @@ if not exist ".venv\Scripts\python.exe" (
 )
 
 for /f "usebackq delims=" %%v in (`".venv\Scripts\python.exe" -c "from app import __version__; print(__version__)"`) do set "APP_VER=%%v"
-if "%APP_VER%"=="" set "APP_VER=1.1.0"
+if "%APP_VER%"=="" set "APP_VER=1.2.0"
 
 echo [1/3] Building GameEdit.exe v%APP_VER% via PyInstaller...
 ".venv\Scripts\python.exe" -m PyInstaller --noconfirm --clean GameEdit.spec

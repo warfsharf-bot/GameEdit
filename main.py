@@ -538,6 +538,7 @@ def run_web_server(port: int = 8765) -> None:
         "list_crosshair_catalog": lambda _body: bridge.list_crosshair_catalog(),
         "update_account": lambda body: bridge.update_account(body),
         "open_support_url": lambda body: bridge.open_support_url(body),
+        "open_ad_url": lambda body: bridge.open_ad_url(body),
         "export_workspace": lambda _body: bridge.export_workspace(),
         "import_workspace": lambda body: bridge.import_workspace(body),
         "get_update_status": lambda _body: bridge.get_update_status(),
@@ -551,6 +552,7 @@ def run_web_server(port: int = 8765) -> None:
         "start_fps_recording": lambda _body: bridge.start_fps_recording(),
         "stop_fps_recording": lambda _body: bridge.stop_fps_recording(),
         "enable_fps_fullscreen_compat": lambda _body: bridge.enable_fps_fullscreen_compat(),
+        "launch_rtss": lambda _body: bridge.launch_rtss(),
         "list_fps_attachable_apps": lambda _body: bridge.list_fps_attachable_apps(),
         "set_windows_autostart": lambda body: bridge.set_windows_autostart(body),
     }

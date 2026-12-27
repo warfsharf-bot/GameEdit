@@ -1,5 +1,6 @@
 /** Games Hub module: banner gallery + per-game themed workspace (binds, optimization, config builder, pro profiles). */
 
+import { bindAdBanners, renderAdBannerHtml } from "../ads.js";
 import { api } from "../bridge.js";
 import {
   renderFpsGainReportHtml,
@@ -197,8 +198,12 @@ export function createGamesHubView(store) {
               <div class="empty-state">Игры по запросу не найдены</div>
             </div>
           </section>
+
+          ${renderAdBannerHtml(store, "main_leaderboard")}
         </div>
       `;
+
+      bindAdBanners(root);
 
       const cards = Array.from(root.querySelectorAll("[data-open-game]"));
       const emptyBanner = root.querySelector("#games-grid-empty");
@@ -308,8 +313,12 @@ export function createGamesHubView(store) {
           </div>
 
           <div id="game-detail-pane"></div>
+
+          ${renderAdBannerHtml(store, "main_leaderboard")}
         </div>
       `;
+
+      bindAdBanners(root);
 
       const pane = root.querySelector("#game-detail-pane");
 

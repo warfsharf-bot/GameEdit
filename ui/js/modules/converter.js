@@ -1,5 +1,6 @@
 /** Sensitivity Converter module view. */
 
+import { bindAdBanners, renderAdBannerHtml } from "../ads.js";
 import { api } from "../bridge.js";
 import { openImportSetupCardModal, openShareSetupCardModal } from "../setup-card-ui.js";
 import {
@@ -109,6 +110,8 @@ export function createConverterView(store) {
           <button type="button" class="subtab-btn" data-conv-tab="ads">ADS и прицелы</button>
           <button type="button" class="subtab-btn" data-conv-tab="tools">4:3 Stretch (m_yaw)</button>
         </div>
+
+        ${renderAdBannerHtml(store, "main_leaderboard")}
 
         <div id="conv-pane-sens" class="stack-lg">
         <!-- Main conversion studio -->
@@ -1763,6 +1766,7 @@ export function createConverterView(store) {
       switchConvTab(params.tab);
     }
 
+    bindAdBanners(root);
     syncDpiControls();
     syncGameMetadata();
     renderHistory();

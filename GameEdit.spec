@@ -7,6 +7,7 @@ a = Analysis(
     binaries=[],
     datas=[
         ('ui', 'ui'),
+        ('app/data/ads.json', 'app/data'),
         ('app/data/games.json', 'app/data'),
         ('app/data/game_hubs.json', 'app/data'),
         ('app/data/pro_players.json', 'app/data'),

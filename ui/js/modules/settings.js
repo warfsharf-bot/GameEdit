@@ -757,7 +757,7 @@ export function createSettingsView(store) {
 
             <div class="pro-status-card">
               <div style="display:flex;flex-direction:column;gap:5px">
-                <strong style="font-size:15px">GameEdit v${escapeHtml(store.app?.version || "1.1.0")}</strong>
+                <strong style="font-size:15px">GameEdit v${escapeHtml(store.app?.version || "1.2.0")}</strong>
                 <div class="card-caption">
                   Вы можете предложить новую игру или сообщить о баге на GitHub, либо добровольно поддержать автора.
                 </div>
@@ -1044,7 +1044,7 @@ export function createSettingsView(store) {
       const bodyBox = root.querySelector("#settings-update-body");
       if (!actionsBox || !bodyBox) return;
 
-      const u = store.update || { current_version: store.app?.version || "1.1.0", status: "idle" };
+      const u = store.update || { current_version: store.app?.version || "1.2.0", status: "idle" };
       const busy = isUpdateBusy(u);
 
       actionsBox.innerHTML = `

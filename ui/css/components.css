@@ -350,26 +350,31 @@
 }
 
 .pill-btn {
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-input);
+  border: 1px solid color-mix(in srgb, var(--border-subtle) 95%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bg-surface) 90%, transparent), var(--bg-input));
   color: var(--text-secondary);
-  padding: 6px 10px;
+  padding: 7px 12px;
   border-radius: var(--radius-pill);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.14s ease;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .pill-btn:hover {
-  border-color: var(--border-strong);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+  background: color-mix(in srgb, var(--accent) 11%, var(--bg-surface));
   color: var(--text-primary);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px -6px var(--accent-glow);
 }
 
 .pill-btn.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
+  background: linear-gradient(135deg, var(--accent), var(--accent-strong, var(--accent)));
+  border-color: transparent;
+  color: var(--btn-primary-text);
+  font-weight: 700;
+  box-shadow: 0 6px 16px -6px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }
 
 /* Toggle */
@@ -2078,35 +2083,89 @@
   }
 }
 
-/* Utilities sub-tabs & tools */
+/* Section sub-tabs rail & tactile accent buttons */
 .subtabs {
   display: flex;
-  gap: 8px;
+  gap: 7px;
   flex-wrap: wrap;
+  padding: 6px;
+  border-radius: 14px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-surface) 92%, transparent),
+    color-mix(in srgb, var(--bg-input) 94%, transparent)
+  );
+  border: 1px solid color-mix(in srgb, var(--border-subtle) 92%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 24px -18px rgba(0, 0, 0, 0.7);
 }
 
 .subtab-btn {
-  padding: 9px 15px;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 16px;
   border-radius: 10px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
+  border: 1px solid color-mix(in srgb, var(--border-subtle) 85%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-surface) 96%, rgba(255, 255, 255, 0.03)),
+    color-mix(in srgb, var(--bg-input) 88%, transparent)
+  );
   color: var(--text-secondary);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 650;
+  letter-spacing: 0.01em;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, border-color 0.16s ease, background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.subtab-btn::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-muted, var(--text-secondary)) 42%, transparent);
+  transition: background 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+  flex-shrink: 0;
 }
 
 .subtab-btn:hover {
   color: var(--text-primary);
-  border-color: var(--border-strong);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent) 14%, var(--bg-surface)),
+    color-mix(in srgb, var(--bg-surface) 94%, transparent)
+  );
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px -10px var(--accent-glow);
+}
+
+.subtab-btn:hover::before {
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-glow);
 }
 
 .subtab-btn.active {
-  background: linear-gradient(135deg, var(--accent-soft), transparent 140%);
-  border-color: var(--accent);
-  color: var(--accent);
-  box-shadow: 0 4px 16px -6px var(--accent-glow);
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-strong, var(--accent)) 100%);
+  border-color: transparent;
+  color: var(--btn-primary-text);
+  font-weight: 700;
+  transform: translateY(-1px);
+  box-shadow:
+    0 8px 22px -6px var(--accent-glow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.subtab-btn.active::before {
+  background: var(--btn-primary-text);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.65);
+  transform: scale(1.1);
+}
+
+.subtab-btn:active {
+  transform: translateY(0);
 }
 
 .crosshair-stage {
@@ -3721,7 +3780,7 @@
 }
 
 .subtab-btn.active .subtab-count {
-  background: var(--accent);
+  background: color-mix(in srgb, var(--btn-primary-text) 20%, transparent);
   color: var(--btn-primary-text);
 }
 

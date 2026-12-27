@@ -1,11 +1,13 @@
 /** GameEdit frontend bootstrapper. */
 
+import { renderSidebarAd } from "./ads.js";
 import { api } from "./bridge.js";
 import { getLanguage, initI18n, setLanguage, translateDom } from "./i18n.js";
 import { ModuleRouter } from "./router.js";
 import { createConverterView } from "./modules/converter.js";
 import { createGamesHubView } from "./modules/games_hub.js";
 import { createCrosshairView } from "./modules/crosshair.js";
+import { createFpsOverlayView } from "./modules/fps_overlay.js";
 import { createGameWatcherView } from "./modules/game_watcher.js";
 import { createMouseLabView } from "./modules/mouse_lab.js";
 import { createWindowsTweaksView } from "./modules/windows_tweaks.js";
@@ -22,12 +24,13 @@ import {
 } from "./updater-ui.js";
 
 const store = {
-  app: { name: "GameEdit", version: "1.1.0", license: "MIT" },
+  app: { name: "GameEdit", version: "1.2.0", license: "MIT" },
   support: { github_url: "", telegram_url: "", donation_alerts_url: "", license: "MIT" },
+  ads: { enabled: false, slots: {} },
   update: {
     status: "idle",
-    current_version: "1.1.0",
-    latest_version: "1.1.0",
+    current_version: "1.2.0",
+    latest_version: "1.2.0",
     update_available: false,
     can_self_update: false,
     progress_pct: 0,
@@ -197,6 +200,9 @@ async function boot() {
     if (data.support) {
       store.support = { ...store.support, ...data.support };
     }
+    if (data.ads) {
+      store.ads = data.ads;
+    }
     if (data.update) {
       store.update = { ...store.update, ...data.update };
     } else {
@@ -231,6 +237,7 @@ async function boot() {
       if (store.preferences) store.preferences.language = applied;
     };
     updateSidebarUpdateButton(store);
+    renderSidebarAd(store);
 
     const updateBtn = document.getElementById("sidebar-update-btn");
     if (updateBtn) {
@@ -251,6 +258,7 @@ async function boot() {
         games: createGamesHubView(store),
         crosshair: createCrosshairView(store),
         windows_tweaks: createWindowsTweaksView(store),
+        fps_overlay: createFpsOverlayView(store),
         mouse_lab: createMouseLabView(store),
         game_watcher: createGameWatcherView(store),
         profiles: createProfilesView(store),

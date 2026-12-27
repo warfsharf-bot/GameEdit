@@ -14,7 +14,7 @@ class MouseLabModule:
         icon="mouse",
         status="active",
         badge="",
-        order=5,
+        order=6,
         capabilities=(
             "Тестер реальной частоты опроса мыши (125–8000 Hz) с графиком стабильности",
             "3D Aim Mini-Test (Raw Input, 360° камера, полный экран) для разминки и проверки сенсы",

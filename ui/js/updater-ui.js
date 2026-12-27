@@ -194,7 +194,7 @@ export function updateSidebarUpdateButton(store) {
   if (!btn) return;
 
   const u = store.update || {};
-  const curVer = u.current_version || store.app?.version || "1.1.0";
+  const curVer = u.current_version || store.app?.version || "1.2.0";
   const latestVer = u.latest_version || curVer;
   const status = u.status || "idle";
 
@@ -329,7 +329,7 @@ export async function triggerInstallUpdate(store) {
 }
 
 export function renderUpdateStatusHtml(u) {
-  const curVer = u.current_version || "1.1.0";
+  const curVer = u.current_version || "1.2.0";
   const latestVer = u.latest_version || curVer;
   const status = u.status || "idle";
   const busy = ACTIVE_STATES.has(status);

@@ -1,5 +1,6 @@
 /** Personal Profiles & Presets module view (full CRUD + JSON export/import). */
 
+import { bindAdBanners, renderAdBannerHtml } from "../ads.js";
 import { api } from "../bridge.js";
 import { openImportSetupCardModal, openShareSetupCardModal } from "../setup-card-ui.js";
 import { escapeHtml, openModal, renderSectionHero, showToast } from "../ui-helpers.js";
@@ -201,8 +202,12 @@ export function createProfilesView(store) {
             </div>
             ${presetsHtml}
           </section>
+
+          ${renderAdBannerHtml(store, "tools_banner")}
         </div>
       `;
+
+      bindAdBanners(root);
 
       root.querySelectorAll("[data-share-preset]").forEach((btn) => {
         btn.addEventListener("click", () => {

@@ -80,6 +80,7 @@ def test_navigation_structure_and_visual_assets_exist(tmp_path: Path) -> None:
             "games",
             "crosshair",
             "windows_tweaks",
+            "fps_overlay",
             "mouse_lab",
             "game_watcher",
             "profiles",

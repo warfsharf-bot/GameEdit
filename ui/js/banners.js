@@ -14,6 +14,37 @@ export function renderBannerSvg(bannerOrPath, extraClass = "section-hero-bg") {
   const uid = `b${++_uidSeq}`;
 
   switch (key) {
+    case "fps_overlay":
+      return `
+        <svg class="${extraClass}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="${uid}_bg" x1="0" y1="0" x2="1200" y2="260" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" style="stop-color:var(--banner-bg-1)"/>
+              <stop offset="55%" style="stop-color:var(--banner-bg-2)"/>
+              <stop offset="100%" style="stop-color:var(--banner-bg-3)"/>
+            </linearGradient>
+            <radialGradient id="${uid}_glow" cx="920" cy="130" r="360" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" style="stop-color:var(--accent);stop-opacity:0.38"/>
+              <stop offset="55%" style="stop-color:var(--accent-secondary);stop-opacity:0.16"/>
+              <stop offset="100%" style="stop-color:var(--banner-bg-1);stop-opacity:0"/>
+            </radialGradient>
+          </defs>
+          <rect width="1200" height="260" fill="url(#${uid}_bg)"/>
+          <rect width="1200" height="260" fill="url(#${uid}_glow)"/>
+          <path d="M460 185 L540 185 L575 152 L610 176 L645 96 L685 168 L725 128 L765 164 L805 84 L850 160 L900 142 L960 142 L1140 142" style="stroke:var(--accent)" stroke-opacity="0.62" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <g transform="translate(860 44)">
+            <rect x="0" y="0" width="230" height="168" rx="14" style="fill:var(--banner-panel-fill);stroke:var(--accent)" stroke-opacity="0.7" stroke-width="2"/>
+            <rect x="18" y="22" width="64" height="12" rx="4" style="fill:var(--accent)" fill-opacity="0.85"/>
+            <rect x="132" y="22" width="78" height="12" rx="4" style="fill:var(--banner-dot-core)" fill-opacity="0.9"/>
+            <rect x="18" y="50" width="52" height="10" rx="4" style="fill:var(--accent-secondary)" fill-opacity="0.7"/>
+            <rect x="116" y="50" width="94" height="10" rx="4" style="fill:var(--accent-secondary)" fill-opacity="0.45"/>
+            <rect x="18" y="76" width="52" height="10" rx="4" style="fill:var(--accent)" fill-opacity="0.55"/>
+            <rect x="136" y="76" width="74" height="10" rx="4" style="fill:var(--accent)" fill-opacity="0.35"/>
+            <path d="M18 144 L48 134 L78 138 L108 118 L138 126 L168 112 L210 120" style="stroke:var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </g>
+        </svg>
+      `;
+
     case "game_watcher":
       return `
         <svg class="${extraClass}" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true">

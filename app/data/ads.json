@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "ad_slots": [
+    {
+      "id": "sidebar_compact",
+      "placement": "Боковая панель",
+      "enabled": true,
+      "badge": "Партнёр",
+      "title": "Gear Up",
+      "subtitle": "VPN для низкого пинга",
+      "cta_text": "Подробнее ↗",
+      "url": "https://www.gearupbooster.com/?affid=aff93566816",
+      "accent": "#38bdf8"
+    },
+    {
+      "id": "main_leaderboard",
+      "placement": "Конвертер и Хаб игр",
+      "enabled": true,
+      "badge": "Партнёр · Реклама",
+      "title": "GameEdit",
+      "subtitle": "Здесь могла бы быть ваша реклама",
+      "cta_text": "Перейти ↗",
+      "url": "https://t.me/GameEdit_Bot?start=ads",
+      "accent": "#f97316"
+    },
+    {
+      "id": "tools_banner",
+      "placement": "Прицелы, FPS Оверлей и Профили",
+      "enabled": true,
+      "badge": "Партнёр · Реклама",
+      "title": "GameEdit",
+      "subtitle": "Здесь могла бы быть ваша реклама",
+      "cta_text": "Открыть ↗",
+      "url": "https://t.me/GameEdit_Bot?start=ads",
+      "accent": "#a855f7"
+    }
+  ]
+}

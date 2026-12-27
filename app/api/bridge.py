@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from app.config import CONFIG
+from app.core.ads_service import AdsService
 from app.core.config_sens import ConfigSensitivityService
 from app.core.crosshair_codes import decode_any_crosshair_code, encode_crosshair_codes
 from app.core.crosshair_hotkeys import CrosshairHotkeyService, crosshair_settings_to_overlay_payload
@@ -33,6 +34,7 @@ from app.core.fps_overlay import (
     set_windows_autostart_enabled,
 )
 from app.core.fps_telemetry import enable_fullscreen_overlay_compatibility
+from app.core.rtss_osd import ensure_rtss_profiles, get_rtss_status, launch_rtss as launch_rtss_server
 from app.core.game_optimizer import GameAutoOptimizer
 from app.core.game_watcher import GameWatcherService
 from app.core.hardware_profiler import HardwareProfilerService
@@ -62,6 +64,7 @@ from app.data.registry import GameRegistry
 from app.modules import (
     ConverterModule,
     CrosshairModule,
+    FpsOverlayModule,
     GameWatcherModule,
     GamesHubModule,
     MouseLabModule,
@@ -136,9 +139,15 @@ class AppBridge:
             registry=self._registry,
         )
         self._crosshair = CrosshairModule(self._store)
+        self._fps_overlay_module = FpsOverlayModule()
         self._mouse_lab = MouseLabModule()
         self._game_watcher = GameWatcherModule()
         self._settings = SettingsModule()
+        self._ads = AdsService(
+            override_path=None
+            if getattr(self._store, "_explicit_dir", False)
+            else (self._store._dir / "ads_override.json")
+        )
         self._updater = updater or AppUpdaterService(
             updates_dir=(self._store._dir / "updates") if getattr(self._store, "_explicit_dir", False) else None
         )
@@ -172,6 +181,23 @@ class AppBridge:
             initial_config=fps_cfg,
         )
         self._fps_overlay.start_hotkey_listener()
+        if sys.platform == "win32" and not getattr(self._store, "_explicit_dir", False):
+            # Launch installed RTSS alongside GameEdit in the background so Fullscreen OSD is ready immediately
+            def _auto_launch_rtss_bg() -> None:
+                try:
+                    st = get_rtss_status()
+                    if st["installed"]:
+                        ensure_rtss_profiles(install_exe=st["install_path"], reload_now=st["running"])
+                        if not st["running"]:
+                            launch_rtss_server(wait_sec=4.0)
+                except Exception:
+                    pass
+
+            threading.Thread(
+                target=_auto_launch_rtss_bg,
+                name="GameEditRtssAutoLaunch",
+                daemon=True,
+            ).start()
         if sys.platform == "win32" and fps_cfg.get("auto_start"):
             try:
                 self._fps_overlay.start(fps_cfg)
@@ -182,6 +208,7 @@ class AppBridge:
             self._games_hub.descriptor,
             self._crosshair.descriptor,
             self._windows_tweaks.descriptor,
+            self._fps_overlay_module.descriptor,
             self._mouse_lab.descriptor,
             self._game_watcher.descriptor,
             self._profiles.descriptor,
@@ -297,6 +324,7 @@ class AppBridge:
                     "github_url": _GITHUB_REPO_URL,
                 },
                 "support": self._support_info(),
+                "ads": self._ads.get_public_ads(),
                 "update": self._updater.get_status(),
                 "modules": self._visible_modules(),
                 "games": [g.to_dict() for g in self._registry.list_all()],
@@ -517,6 +545,14 @@ class AppBridge:
             "game_watcher": self._watcher.get_status(),
         }
 
+    def open_ad_url(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        def _open() -> dict[str, Any]:
+            slot_id = str((payload or {}).get("slot_id") or "").strip()
+            url = self._ads.get_slot_url(slot_id)
+            return {"opened": bool(self._open_browser(url)), "slot_id": slot_id, "url": url}
+
+        return self._wrap(_open)
+
     def open_support_url(self, payload: dict[str, Any] | None = None) -> dict[str, Any]:
         def _open() -> dict[str, Any]:
             data = payload or {}
@@ -709,6 +745,14 @@ class AppBridge:
     def enable_fps_fullscreen_compat(self) -> dict[str, Any]:
         def _exec() -> dict[str, Any]:
             res = enable_fullscreen_overlay_compatibility()
+            state = self._fps_overlay.get_state()
+            return {**res, "state": state}
+
+        return self._wrap(_exec)
+
+    def launch_rtss(self) -> dict[str, Any]:
+        def _exec() -> dict[str, Any]:
+            res = launch_rtss_server(wait_sec=4.0)
             state = self._fps_overlay.get_state()
             return {**res, "state": state}
 

@@ -268,3 +268,128 @@ def test_fullscreen_compatibility_reports_blockers_list() -> None:
     assert isinstance(compat["notification_state"], int)
     assert compat["fso_disabled_globally"] == bool(compat["blockers"])
 
+
+def test_rtss_osd_formatting_graph_packing_and_backend_config(tmp_path: Path) -> None:
+    import struct
+    from app.core.fps_overlay import FpsOverlayManager, OSD_PALETTE
+    from app.core.rtss_osd import (
+        RTSS_GRAPH_SIGNATURE,
+        encode_rtss_bytes,
+        format_rtss_osd_text,
+        get_rtss_status,
+        pack_rtss_graph_object,
+    )
+
+    # RTSS-only backend: all legacy/invalid values normalize to "rtss", "monitor" migrates to "games"
+    assert FpsOverlayConfig().render_backend == "rtss"
+    assert FpsOverlayConfig.from_payload({"render_backend": "rtss"}).render_backend == "rtss"
+    assert FpsOverlayConfig.from_payload({"render_backend": "native"}).render_backend == "rtss"
+    assert FpsOverlayConfig.from_payload({"render_backend": "auto"}).render_backend == "rtss"
+    assert FpsOverlayConfig.from_payload({"attach_mode": "monitor"}).attach_mode == "games"
+
+    store = LocalStore(data_dir=tmp_path)
+    saved = store.update_fps_overlay_config({"render_backend": "native"})
+    assert saved["render_backend"] == "rtss"
+    assert LocalStore(data_dir=tmp_path).get_fps_overlay_config()["render_backend"] == "rtss"
+
+    # Rich RTSS v2.11+ hypertext formatting (vertical + sticky corner + scale + graph + CP1252)
+    lines = [
+        ("● REC", "5.2s (300)", "spike"),
+        ("DX11", "165 FPS", "fps"),
+        ("GPU", "62°C 95%", "gpu"),
+        ("CPU", "44%", "cpu"),
+    ]
+    vert = format_rtss_osd_text(
+        lines,
+        OSD_PALETTE,
+        layout="vertical",
+        position="bottom_right",
+        scale=1.25,
+        use_format_tags=True,
+        use_sticky_position=True,
+        embed_graph_offset=0,
+    )
+    assert vert.startswith("<P8><L0>")
+    assert "<C0=F59E0B>" in vert
+    assert "<S0=125>" in vert and "<S0>" in vert and "<S>" in vert
+    assert "* REC" in vert  # bullet safely converted for ANSI bitmap font
+    assert "62°C 95%" in vert
+    assert "<OBJ=00000000>" in vert
+
+    encoded = encode_rtss_bytes(vert, 4096)
+    assert encoded.endswith(b"\x00")
+    assert b"62\xb0C" in encoded  # CP1252 degree sign
+
+    # Horizontal & plain fallback
+    horiz = format_rtss_osd_text(lines, OSD_PALETTE, layout="horizontal", use_sticky_position=False)
+    assert "<P" not in horiz and " | " in horiz
+    plain = format_rtss_osd_text(lines, OSD_PALETTE, layout="vertical", use_format_tags=False)
+    assert "<C" not in plain and "165 FPS" in plain
+
+    # Embedded frametime graph binary packing
+    graph_blob = pack_rtss_graph_object([6.2, 7.1, 6.8, 12.5])
+    assert len(graph_blob) == 36 + 4 * 4
+    sig, total_sz, w, h, margin, flags, flt_min, flt_max, cnt = struct.unpack("<IIiiiIffI", graph_blob[:36])
+    assert sig == RTSS_GRAPH_SIGNATURE
+    assert total_sz == len(graph_blob)
+    assert w < 0 and h < 0 and cnt == 4 and flt_min == 0.0 and flt_max >= 35.0
+    assert pack_rtss_graph_object([6.0]) == b""
+
+    # RTSS app telemetry merge enriches DWM/idle snapshots without overriding active ETW FPS
+    merged_idle = FpsOverlayManager._merge_rtss_telemetry(
+        {"fps": 0.0, "frametime_ms": 0.0, "source_mode": "dwm", "api_name": "IDLE", "process_name": ""},
+        {"fps": 144.0, "frametime_ms": 6.94, "api_name": "DX11", "process_name": "TslGame.exe"},
+    )
+    assert merged_idle["fps"] == 144.0
+    assert merged_idle["api_name"] == "DX11"
+    assert merged_idle["process_name"] == "TslGame.exe"
+    assert merged_idle["source_mode"] == "rtss"
+
+    merged_etw = FpsOverlayManager._merge_rtss_telemetry(
+        {"fps": 142.5, "frametime_ms": 7.01, "source_mode": "etw", "api_name": "DXGI", "process_name": "TslGame.exe"},
+        {"fps": 144.0, "frametime_ms": 6.94, "api_name": "DX11", "process_name": "TslGame.exe"},
+    )
+    assert merged_etw["fps"] == 142.5
+    assert merged_etw["source_mode"] == "etw"
+
+    # Status contract & RTSS VPN exclusion / PUBG DX11 profile definitions
+    from app.core.rtss_osd import RTSS_EXCLUDED_NON_GAME_EXES, RTSS_GAME_PROFILE_OVERRIDES
+
+    st = get_rtss_status()
+    assert isinstance(st["installed"], bool)
+    assert isinstance(st["running"], bool)
+    assert "Hiddify.exe" in RTSS_EXCLUDED_NON_GAME_EXES
+    assert "Happ.exe" in RTSS_EXCLUDED_NON_GAME_EXES
+    assert "TslGame.exe" in RTSS_GAME_PROFILE_OVERRIDES
+    assert "[RendererDirect3D10]" in RTSS_GAME_PROFILE_OVERRIDES["TslGame.exe"]
+    assert _is_likely_game_process("hiddify.exe", "", "flutterview", has_3d_etw=True) is False
+
+
+def test_standalone_fps_module_and_ads_service(tmp_path: Path) -> None:
+    opened_urls: list[str] = []
+    bridge = AppBridge(store=LocalStore(data_dir=tmp_path), open_browser=lambda u: opened_urls.append(u) or True)
+    try:
+        boot = bridge.get_bootstrap()
+        assert boot["ok"] is True
+        mod_ids = [m["id"] for m in boot["data"]["modules"]]
+        assert "fps_overlay" in mod_ids
+        assert mod_ids.index("fps_overlay") == mod_ids.index("windows_tweaks") + 1
+
+        ads = boot["data"]["ads"]
+        assert ads["enabled"] is True
+        assert "sidebar_compact" in ads["slots"]
+        assert "main_leaderboard" in ads["slots"]
+        assert "tools_banner" in ads["slots"]
+
+        res = bridge.open_ad_url({"slot_id": "sidebar_compact"})
+        assert res["ok"] is True
+        assert res["data"]["opened"] is True
+        assert opened_urls and opened_urls[0].startswith("https://")
+
+        bad = bridge.open_ad_url({"slot_id": "nonexistent_slot"})
+        assert bad["ok"] is False
+    finally:
+        bridge.shutdown()
+
+
+

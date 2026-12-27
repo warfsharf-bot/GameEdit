@@ -1,5 +1,6 @@
 /** Dedicated Crosshair Lab (Precision Editor, Fun Randomizer, Global Hotkeys, Saved Collection, Catalog & Win32 Overlay). */
 
+import { bindAdBanners, renderAdBannerHtml } from "../ads.js";
 import { api } from "../bridge.js";
 import { copyToClipboard, escapeHtml, openModal, renderSectionHero, showToast } from "../ui-helpers.js";
 
@@ -2568,8 +2569,12 @@ export function createCrosshairView(store) {
                   ? renderSavedTab()
                   : renderCatalogTab()
           }
+
+          ${renderAdBannerHtml(store, "tools_banner")}
         </div>
       `;
+
+      bindAdBanners(root);
 
       root.querySelectorAll("#crosshair-subtabs .subtab-btn").forEach((btn) => {
         btn.addEventListener("click", () => {

@@ -7,7 +7,7 @@
 
 #define MyAppName "GameEdit"
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.0"
+  #define MyAppVersion "1.2.0"
 #endif
 #define MyAppPublisher "GameEdit Esports Suite"
 #define MyAppExeName "GameEdit.exe"

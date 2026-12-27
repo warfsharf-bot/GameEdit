@@ -89,7 +89,6 @@ def test_no_oauth_or_secret_blobs_in_open_source_repo() -> None:
     assert not (CONFIG.base_dir / "app" / "core" / "google_auth.py").exists()
     assert not (CONFIG.base_dir / "app" / "core" / "licensing.py").exists()
     assert not (CONFIG.base_dir / "app" / "core" / "monetization.py").exists()
-    assert not (CONFIG.ui_dir / "js" / "ads.js").exists()
     assert not (CONFIG.ui_dir / "js" / "modules" / "admin.js").exists()
 
     # CSP must not whitelist external Google avatar hosts anymore

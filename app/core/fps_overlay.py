@@ -1,14 +1,12 @@
-"""Native Windows click-through, always-on-top transparent FPS & Hardware Telemetry OSD.
+"""RTSS-powered FPS & Hardware Telemetry OSD Controller for Windows.
 
-Pure Win32 `UpdateLayeredWindow` + GDI+ 32-bit per-pixel alpha rendering via ctypes:
-- 100% transparent floating text by default (zero intrusive background box or border)
-- Razor-sharp antialiased text with crisp dark outline for readability over any game scene
-- Zero DLL injection (100% anti-cheat safe: Vanguard, EAC, BattlEye, VAC, Ricochet)
-- Zero external dependencies, PyInstaller-safe
-- Never steals game focus (`WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW`)
-- `WM_DISPLAYCHANGE` + `EVENT_SYSTEM_FOREGROUND` WinEvent hook keep the overlay positioned and
-  topmost across resolution changes and Fullscreen Optimizations (FSO) / Borderless games
-- Immortal module-level WNDPROC & WinEvent callbacks preventing ctypes use-after-free
+Renders GameEdit's real-time FPS, 1%/0.1% Low, frametime, frametime graph, and
+GPU/CPU/RAM/Disk telemetry exclusively through RivaTuner Statistics Server (RTSS)
+via its official `RTSSSharedMemoryV2` interface:
+- Native Exclusive Fullscreen & Borderless support (DX9, DX10, DX11, DX12, Vulkan, OpenGL)
+- Zero DLL injection by GameEdit (signed, anti-cheat-whitelisted RTSS renders the OSD)
+- Lightweight event-driven worker thread (<0.1% CPU, zero Win32 overlay windows)
+- Global hotkeys (`Shift+Alt+F` toggle OSD, `Shift+Alt+B` start/stop FPS capture)
 """
 
 from __future__ import annotations
@@ -41,52 +39,20 @@ from app.core.fps_telemetry import (
     get_process_path_by_pid,
 )
 from app.core.game_watcher import WATCHED_GAME_PROCESSES
+from app.core.rtss_osd import (
+    RtssOsdClient,
+    ensure_rtss_profiles,
+    get_rtss_status,
+    launch_rtss,
+    read_rtss_hooked_apps,
+)
 from app.core.security import resolve_system_binary
 
-# Win32 constants
-WS_POPUP = 0x80000000
-WS_EX_TOPMOST = 0x00000008
-WS_EX_TRANSPARENT = 0x00000020
-WS_EX_TOOLWINDOW = 0x00000080
-WS_EX_LAYERED = 0x00080000
-WS_EX_NOACTIVATE = 0x08000000
-
-WM_DESTROY = 0x0002
-WM_CLOSE = 0x0010
-WM_ERASEBKGND = 0x0014
-WM_DISPLAYCHANGE = 0x007E
-WM_TIMER = 0x0113
-WM_APP_CONFIG = 0x8011
-WM_APP_FG_CHANGED = 0x8012
-
-ULW_ALPHA = 0x00000002
-AC_SRC_OVER = 0x00
-AC_SRC_ALPHA = 0x01
-
-EVENT_SYSTEM_FOREGROUND = 0x0003
-EVENT_SYSTEM_MOVESIZEEND = 0x000B
-WINEVENT_OUTOFCONTEXT = 0x0000
-WINEVENT_SKIPOWNPROCESS = 0x0002
-
-SW_HIDE = 0
-SW_SHOWNOACTIVATE = 4
-DWMWA_EXTENDED_FRAME_BOUNDS = 9
 DWMWA_CLOAKED = 14
 
-HWND_TOPMOST = wintypes.HWND(-1)
-SWP_NOSIZE = 0x0001
-SWP_NOMOVE = 0x0002
-SWP_NOACTIVATE = 0x0010
-SWP_SHOWWINDOW = 0x0040
-
-# GDI+ constants
-_GDIP_FONT_BOLD = 1
-_GDIP_UNIT_PIXEL = 2
-_GDIP_TEXT_HINT_AA_GRID = 3
-_GDIP_SMOOTH_AA = 4
-
 VALID_LAYOUTS = ("vertical", "horizontal", "compact")
-VALID_ATTACH_MODES = ("games", "app", "monitor")
+VALID_ATTACH_MODES = ("games", "app")
+VALID_RENDER_BACKENDS = ("rtss",)
 VALID_POSITIONS = (
     "top_left",
     "top_center",
@@ -164,6 +130,20 @@ _NON_GAME_PROCESSES: frozenset[str] = frozenset(
         "vlc.exe",
         "mpv.exe",
         "gameedit.exe",
+        "rtss.exe",
+        "hiddify.exe",
+        "happ.exe",
+        "v2rayn.exe",
+        "nekoray.exe",
+        "nekobox.exe",
+        "amneziavpn.exe",
+        "clash-verge.exe",
+        "flclash.exe",
+        "outline.exe",
+        "wireguard.exe",
+        "openvpn-gui.exe",
+        "gameoverlayui.exe",
+        "gameoverlayui64.exe",
         "python.exe",
         "pythonw.exe",
     }
@@ -262,7 +242,6 @@ def set_windows_autostart_enabled(enabled: bool) -> dict[str, Any]:
         return {"enabled": False, "method": "unsupported"}
 
     no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    # Clean any existing entries first so switching modes never leaves duplicates
     if winreg is not None:
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _AUTOSTART_RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
@@ -294,7 +273,6 @@ def set_windows_autostart_enabled(enabled: bool) -> dict[str, Any]:
     except Exception:
         pass
 
-    # If Admin, create an elevated ONLOGON Scheduled Task so ETW works at boot with ZERO UAC prompt
     if is_admin:
         try:
             tr_cmd = f'"{exe}" {args}'
@@ -322,7 +300,6 @@ def set_windows_autostart_enabled(enabled: bool) -> dict[str, Any]:
         except Exception:
             pass
 
-    # Fallback: HKCU Run key (works without Admin, boots minimized with zero UAC dialog)
     if winreg is not None:
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, _AUTOSTART_RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
             winreg.SetValueEx(k, _AUTOSTART_VALUE_NAME, 0, winreg.REG_SZ, f'"{exe}" {args}')
@@ -330,7 +307,8 @@ def set_windows_autostart_enabled(enabled: bool) -> dict[str, Any]:
 
     return {"enabled": False, "method": "failed"}
 
-# Single clean, high-contrast transparent-text palette
+
+# High-contrast OSD palette (used by both RTSS color tags and UI live preview)
 OSD_PALETTE: dict[str, str] = {
     "accent": "#f59e0b",
     "fps": "#fef08a",
@@ -347,24 +325,12 @@ OSD_PALETTE: dict[str, str] = {
 _CURRENT_CONFIG_VERSION = 2
 
 
-def _hex_to_argb(hex_str: str, alpha: int = 255) -> int:
-    clean = str(hex_str or "").strip().lstrip("#")
-    if len(clean) != 6:
-        return (max(0, min(255, alpha)) << 24) | 0xFFFFFF
-    try:
-        r = int(clean[0:2], 16)
-        g = int(clean[2:4], 16)
-        b = int(clean[4:6], 16)
-    except ValueError:
-        return (max(0, min(255, alpha)) << 24) | 0xFFFFFF
-    return (max(0, min(255, alpha)) << 24) | (r << 16) | (g << 8) | b
-
-
 @dataclass
 class FpsOverlayConfig:
     config_version: int = _CURRENT_CONFIG_VERSION
     preset: str = "default"
-    attach_mode: str = "games"  # games | app | monitor
+    attach_mode: str = "games"  # games | app
+    render_backend: str = "rtss"  # RTSS-only
     target_process: str = ""
     auto_start: bool = False
     layout: str = "vertical"
@@ -405,7 +371,6 @@ class FpsOverlayConfig:
         if not isinstance(data, dict):
             return cls(**ref.to_dict())
 
-        # Migrate legacy v1 configs (which forced opaque box + Afterburner presets) cleanly once
         raw_ver = data.get("config_version")
         try:
             ver = int(raw_ver) if raw_ver is not None else 1
@@ -419,8 +384,10 @@ class FpsOverlayConfig:
         )
 
         attach_mode = str(data.get("attach_mode", ref.attach_mode) or ref.attach_mode).strip().lower()
+        if attach_mode == "monitor":
+            attach_mode = "games"
         if attach_mode not in VALID_ATTACH_MODES:
-            attach_mode = ref.attach_mode
+            attach_mode = ref.attach_mode if ref.attach_mode in VALID_ATTACH_MODES else "games"
 
         target_process = (
             normalize_target_process(data.get("target_process"))
@@ -472,6 +439,7 @@ class FpsOverlayConfig:
             config_version=_CURRENT_CONFIG_VERSION,
             preset="default",
             attach_mode=attach_mode,
+            render_backend="rtss",
             target_process=target_process,
             auto_start=bool(data.get("auto_start", ref.auto_start)),
             layout=layout,
@@ -514,7 +482,7 @@ def resolve_osd_palette(_cfg: FpsOverlayConfig | None = None) -> dict[str, str]:
 
 
 def build_osd_lines(cfg: FpsOverlayConfig, snap: dict[str, Any]) -> list[tuple[str, str, str]]:
-    """Build structured `(label, value, tone)` lines for both native Win32 OSD and UI live preview."""
+    """Build structured `(label, value, tone)` lines for both RTSS OSD and UI live preview."""
     lines: list[tuple[str, str, str]] = []
 
     fps_val = float(snap.get("fps") or 0.0)
@@ -643,163 +611,26 @@ def build_osd_lines(cfg: FpsOverlayConfig, snap: dict[str, Any]) -> list[tuple[s
 
 
 # ---------------------------------------------------------------------------
-# Win32 + GDI+ Per-Pixel Alpha Layered Window Bindings
+# Minimal Win32 Foreground & Window Inspection Helpers
 # ---------------------------------------------------------------------------
 
-_FPS_INSTANCES_LOCK = threading.Lock()
-_FPS_INSTANCES_BY_HWND: dict[int, FpsOverlayManager] = {}
-_FPS_CLASS_REGISTERED = False
-_FPS_CLASS_NAME = "GameEditFpsOsdOverlayWndV2"
-
 if sys.platform == "win32":
-    _WNDPROC = ctypes.WINFUNCTYPE(
-        ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
-    )
-    _WINEVENTPROC = ctypes.WINFUNCTYPE(
-        None,
-        wintypes.HANDLE,
-        wintypes.DWORD,
-        wintypes.HWND,
-        wintypes.LONG,
-        wintypes.LONG,
-        wintypes.DWORD,
-        wintypes.DWORD,
-    )
-
-    class _WNDCLASSEXW(ctypes.Structure):
-        _fields_ = [
-            ("cbSize", wintypes.UINT),
-            ("style", wintypes.UINT),
-            ("lpfnWndProc", _WNDPROC),
-            ("cbClsExtra", ctypes.c_int),
-            ("cbWndExtra", ctypes.c_int),
-            ("hInstance", wintypes.HINSTANCE),
-            ("hIcon", wintypes.HICON),
-            ("hCursor", wintypes.HICON),
-            ("hbrBackground", wintypes.HBRUSH),
-            ("lpszMenuName", wintypes.LPCWSTR),
-            ("lpszClassName", wintypes.LPCWSTR),
-            ("hIconSm", wintypes.HICON),
-        ]
-
-    class _BITMAPINFOHEADER(ctypes.Structure):
-        _fields_ = [
-            ("biSize", wintypes.DWORD),
-            ("biWidth", ctypes.c_long),
-            ("biHeight", ctypes.c_long),
-            ("biPlanes", wintypes.WORD),
-            ("biBitCount", wintypes.WORD),
-            ("biCompression", wintypes.DWORD),
-            ("biSizeImage", wintypes.DWORD),
-            ("biXPelsPerMeter", ctypes.c_long),
-            ("biYPelsPerMeter", ctypes.c_long),
-            ("biClrUsed", wintypes.DWORD),
-            ("biClrImportant", wintypes.DWORD),
-        ]
-
-    class _BLENDFUNCTION(ctypes.Structure):
-        _fields_ = [
-            ("BlendOp", ctypes.c_ubyte),
-            ("BlendFlags", ctypes.c_ubyte),
-            ("SourceConstantAlpha", ctypes.c_ubyte),
-            ("AlphaFormat", ctypes.c_ubyte),
-        ]
-
-    class _GdiplusStartupInput(ctypes.Structure):
-        _fields_ = [
-            ("GdiplusVersion", wintypes.UINT),
-            ("DebugEventCallback", ctypes.c_void_p),
-            ("SuppressBackgroundThread", wintypes.BOOL),
-            ("SuppressExternalCodecs", wintypes.BOOL),
-        ]
-
-    class _RectF(ctypes.Structure):
-        _fields_ = [
-            ("X", ctypes.c_float),
-            ("Y", ctypes.c_float),
-            ("Width", ctypes.c_float),
-            ("Height", ctypes.c_float),
-        ]
-
     _user32 = ctypes.WinDLL("user32", use_last_error=True)
-    _gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
-    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     try:
         _dwmapi_ov = ctypes.WinDLL("dwmapi", use_last_error=True)
     except OSError:
         _dwmapi_ov = None
-    try:
-        _gdip = ctypes.WinDLL("gdiplus", use_last_error=True)
-    except OSError:
-        _gdip = None
 
     _WNDENUMPROC_OV = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
-    _kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
-    _kernel32.GetModuleHandleW.restype = wintypes.HMODULE
-    _user32.RegisterClassExW.argtypes = [ctypes.POINTER(_WNDCLASSEXW)]
-    _user32.RegisterClassExW.restype = wintypes.ATOM
-    _user32.CreateWindowExW.argtypes = [
-        wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
-        ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
-        wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID,
-    ]
-    _user32.CreateWindowExW.restype = wintypes.HWND
-    _user32.DestroyWindow.argtypes = [wintypes.HWND]
-    _user32.DestroyWindow.restype = wintypes.BOOL
-    _user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-    _user32.DefWindowProcW.restype = ctypes.c_ssize_t
-    _user32.SetWindowPos.argtypes = [
-        wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT
-    ]
-    _user32.SetWindowPos.restype = wintypes.BOOL
-    _user32.UpdateLayeredWindow.argtypes = [
-        wintypes.HWND,
-        wintypes.HDC,
-        ctypes.POINTER(wintypes.POINT),
-        ctypes.POINTER(wintypes.SIZE),
-        wintypes.HDC,
-        ctypes.POINTER(wintypes.POINT),
-        wintypes.COLORREF,
-        ctypes.POINTER(_BLENDFUNCTION),
-        wintypes.DWORD,
-    ]
-    _user32.UpdateLayeredWindow.restype = wintypes.BOOL
-    _user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-    _user32.PostMessageW.restype = wintypes.BOOL
-    _user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
-    _user32.GetMessageW.restype = ctypes.c_int
-    _user32.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]
-    _user32.TranslateMessage.restype = wintypes.BOOL
-    _user32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
-    _user32.DispatchMessageW.restype = ctypes.c_ssize_t
-    _user32.PostQuitMessage.argtypes = [ctypes.c_int]
-    _user32.PostQuitMessage.restype = None
-    _user32.SetTimer.argtypes = [wintypes.HWND, ctypes.c_size_t, wintypes.UINT, wintypes.LPVOID]
-    _user32.SetTimer.restype = ctypes.c_size_t
-    _user32.KillTimer.argtypes = [wintypes.HWND, ctypes.c_size_t]
-    _user32.KillTimer.restype = wintypes.BOOL
-    _user32.SetWinEventHook.argtypes = [
-        wintypes.DWORD, wintypes.DWORD, wintypes.HMODULE, _WINEVENTPROC,
-        wintypes.DWORD, wintypes.DWORD, wintypes.DWORD,
-    ]
-    _user32.SetWinEventHook.restype = wintypes.HANDLE
-    _user32.UnhookWinEvent.argtypes = [wintypes.HANDLE]
-    _user32.UnhookWinEvent.restype = wintypes.BOOL
-    _user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
-    _user32.ShowWindow.restype = wintypes.BOOL
     _user32.GetForegroundWindow.argtypes = []
     _user32.GetForegroundWindow.restype = wintypes.HWND
     _user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
     _user32.GetWindowThreadProcessId.restype = wintypes.DWORD
-    _user32.IsWindow.argtypes = [wintypes.HWND]
-    _user32.IsWindow.restype = wintypes.BOOL
     _user32.IsWindowVisible.argtypes = [wintypes.HWND]
     _user32.IsWindowVisible.restype = wintypes.BOOL
     _user32.IsIconic.argtypes = [wintypes.HWND]
     _user32.IsIconic.restype = wintypes.BOOL
-    _user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
-    _user32.GetWindowRect.restype = wintypes.BOOL
     _user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
     _user32.GetClassNameW.restype = ctypes.c_int
     _user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
@@ -814,307 +645,6 @@ if sys.platform == "win32":
             wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD
         ]
         _dwmapi_ov.DwmGetWindowAttribute.restype = ctypes.c_long
-
-    _gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
-    _gdi32.CreateCompatibleDC.restype = wintypes.HDC
-    _gdi32.DeleteDC.argtypes = [wintypes.HDC]
-    _gdi32.DeleteDC.restype = wintypes.BOOL
-    _gdi32.CreateDIBSection.argtypes = [
-        wintypes.HDC,
-        ctypes.POINTER(_BITMAPINFOHEADER),
-        wintypes.UINT,
-        ctypes.POINTER(ctypes.c_void_p),
-        wintypes.HANDLE,
-        wintypes.DWORD,
-    ]
-    _gdi32.CreateDIBSection.restype = wintypes.HBITMAP
-    _gdi32.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]
-    _gdi32.SelectObject.restype = wintypes.HGDIOBJ
-    _gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
-    _gdi32.DeleteObject.restype = wintypes.BOOL
-
-    if _gdip is not None:
-        _gdip.GdiplusStartup.argtypes = [
-            ctypes.POINTER(ctypes.c_void_p),
-            ctypes.POINTER(_GdiplusStartupInput),
-            ctypes.c_void_p,
-        ]
-        _gdip.GdiplusStartup.restype = ctypes.c_int
-        _gdip.GdiplusShutdown.argtypes = [ctypes.c_void_p]
-        _gdip.GdiplusShutdown.restype = None
-        _gdip.GdipCreateFromHDC.argtypes = [wintypes.HDC, ctypes.POINTER(ctypes.c_void_p)]
-        _gdip.GdipCreateFromHDC.restype = ctypes.c_int
-        _gdip.GdipDeleteGraphics.argtypes = [ctypes.c_void_p]
-        _gdip.GdipDeleteGraphics.restype = ctypes.c_int
-        _gdip.GdipGraphicsClear.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
-        _gdip.GdipGraphicsClear.restype = ctypes.c_int
-        _gdip.GdipSetTextRenderingHint.argtypes = [ctypes.c_void_p, ctypes.c_int]
-        _gdip.GdipSetTextRenderingHint.restype = ctypes.c_int
-        _gdip.GdipSetSmoothingMode.argtypes = [ctypes.c_void_p, ctypes.c_int]
-        _gdip.GdipSetSmoothingMode.restype = ctypes.c_int
-        _gdip.GdipCreateFontFamilyFromName.argtypes = [wintypes.LPCWSTR, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
-        _gdip.GdipCreateFontFamilyFromName.restype = ctypes.c_int
-        _gdip.GdipDeleteFontFamily.argtypes = [ctypes.c_void_p]
-        _gdip.GdipDeleteFontFamily.restype = ctypes.c_int
-        _gdip.GdipCreateFont.argtypes = [
-            ctypes.c_void_p, ctypes.c_float, ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)
-        ]
-        _gdip.GdipCreateFont.restype = ctypes.c_int
-        _gdip.GdipDeleteFont.argtypes = [ctypes.c_void_p]
-        _gdip.GdipDeleteFont.restype = ctypes.c_int
-        _gdip.GdipCreateStringFormat.argtypes = [ctypes.c_int, wintypes.WORD, ctypes.POINTER(ctypes.c_void_p)]
-        _gdip.GdipCreateStringFormat.restype = ctypes.c_int
-        _gdip.GdipSetStringFormatAlign.argtypes = [ctypes.c_void_p, ctypes.c_int]
-        _gdip.GdipSetStringFormatAlign.restype = ctypes.c_int
-        _gdip.GdipDeleteStringFormat.argtypes = [ctypes.c_void_p]
-        _gdip.GdipDeleteStringFormat.restype = ctypes.c_int
-        _gdip.GdipCreateSolidFill.argtypes = [ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p)]
-        _gdip.GdipCreateSolidFill.restype = ctypes.c_int
-        _gdip.GdipDeleteBrush.argtypes = [ctypes.c_void_p]
-        _gdip.GdipDeleteBrush.restype = ctypes.c_int
-        _gdip.GdipCreatePen1.argtypes = [ctypes.c_uint32, ctypes.c_float, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p)]
-        _gdip.GdipCreatePen1.restype = ctypes.c_int
-        _gdip.GdipDeletePen.argtypes = [ctypes.c_void_p]
-        _gdip.GdipDeletePen.restype = ctypes.c_int
-        _gdip.GdipFillRectangle.argtypes = [
-            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float
-        ]
-        _gdip.GdipFillRectangle.restype = ctypes.c_int
-        _gdip.GdipDrawLine.argtypes = [
-            ctypes.c_void_p, ctypes.c_void_p, ctypes.c_float, ctypes.c_float, ctypes.c_float, ctypes.c_float
-        ]
-        _gdip.GdipDrawLine.restype = ctypes.c_int
-        _gdip.GdipDrawString.argtypes = [
-            ctypes.c_void_p, wintypes.LPCWSTR, ctypes.c_int, ctypes.c_void_p,
-            ctypes.POINTER(_RectF), ctypes.c_void_p, ctypes.c_void_p,
-        ]
-        _gdip.GdipDrawString.restype = ctypes.c_int
-
-    def _fps_wnd_proc_impl(hwnd: int, msg: int, wparam: int, lparam: int) -> int:
-        try:
-            hwnd_key = int(hwnd or 0)
-            if msg == WM_ERASEBKGND:
-                return 1
-            if msg in (WM_APP_CONFIG, WM_DISPLAYCHANGE):
-                with _FPS_INSTANCES_LOCK:
-                    mgr = _FPS_INSTANCES_BY_HWND.get(hwnd_key)
-                if mgr is not None:
-                    if msg == WM_DISPLAYCHANGE:
-                        list_monitors(force_refresh=True)
-                    mgr._apply_layout_and_timer(hwnd_key)
-                    mgr._arm_topmost_burst(hwnd_key)
-                    return 0
-            elif msg == WM_APP_FG_CHANGED:
-                with _FPS_INSTANCES_LOCK:
-                    mgr = _FPS_INSTANCES_BY_HWND.get(hwnd_key)
-                if mgr is not None:
-                    mgr._on_foreground_event(hwnd_key)
-                    mgr._arm_topmost_burst(hwnd_key)
-                    return 0
-            elif msg == WM_TIMER:
-                with _FPS_INSTANCES_LOCK:
-                    mgr = _FPS_INSTANCES_BY_HWND.get(hwnd_key)
-                if wparam == 1:
-                    if mgr is not None:
-                        mgr._on_refresh_tick(hwnd_key)
-                elif wparam == 2:
-                    if mgr is not None and mgr._is_currently_visible():
-                        _user32.SetWindowPos(
-                            hwnd, HWND_TOPMOST, 0, 0, 0, 0,
-                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                        )
-                elif wparam == 3:
-                    if mgr is not None:
-                        mgr._step_topmost_burst(hwnd_key)
-                return 0
-            elif msg == WM_CLOSE:
-                _user32.DestroyWindow(hwnd)
-                return 0
-            elif msg == WM_DESTROY:
-                _user32.KillTimer(hwnd, 1)
-                _user32.KillTimer(hwnd, 2)
-                _user32.KillTimer(hwnd, 3)
-                with _FPS_INSTANCES_LOCK:
-                    _FPS_INSTANCES_BY_HWND.pop(hwnd_key, None)
-                _user32.PostQuitMessage(0)
-                return 0
-            return _user32.DefWindowProcW(hwnd, msg, wparam, lparam)
-        except Exception:
-            try:
-                return _user32.DefWindowProcW(hwnd, msg, wparam, lparam)
-            except Exception:
-                return 0
-
-    def _foreground_hook_impl(
-        _hook: Any, _event: int, _fg_hwnd: int, _id_obj: int, _id_child: int, _tid: int, _ms: int
-    ) -> None:
-        # Immediately re-evaluate attachment visibility, anchor rect, and TOPMOST on focus/move changes
-        try:
-            with _FPS_INSTANCES_LOCK:
-                hwnds = list(_FPS_INSTANCES_BY_HWND.keys())
-            for h in hwnds:
-                _user32.PostMessageW(h, WM_APP_FG_CHANGED, 0, 0)
-        except Exception:
-            pass
-
-    _IMMORTAL_FPS_WNDPROC = _WNDPROC(_fps_wnd_proc_impl)
-    _IMMORTAL_FG_HOOK_CB = _WINEVENTPROC(_foreground_hook_impl)
-
-    def _ensure_fps_class_registered(hinstance: Any) -> None:
-        global _FPS_CLASS_REGISTERED
-        with _FPS_INSTANCES_LOCK:
-            if _FPS_CLASS_REGISTERED:
-                return
-            wc = _WNDCLASSEXW()
-            wc.cbSize = ctypes.sizeof(_WNDCLASSEXW)
-            wc.lpfnWndProc = _IMMORTAL_FPS_WNDPROC
-            wc.hInstance = hinstance
-            wc.lpszClassName = _FPS_CLASS_NAME
-            atom = _user32.RegisterClassExW(ctypes.byref(wc))
-            if atom or ctypes.get_last_error() == 1410:
-                _FPS_CLASS_REGISTERED = True
-
-
-class _GdipSurfaceCache:
-    """Reusable 32-bit premultiplied BGRA DIB + GDI+ Font/Brush cache for minimal CPU/GC overhead."""
-
-    def __init__(self) -> None:
-        self.token = ctypes.c_void_p()
-        self.ready = False
-        self.mem_dc: Any = None
-        self.hbmp: Any = None
-        self.old_bmp: Any = None
-        self.w = 0
-        self.h = 0
-        self.font_family = ctypes.c_void_p()
-        self.font = ctypes.c_void_p()
-        self.font_size = 0.0
-        self.sf_left = ctypes.c_void_p()
-        self.sf_right = ctypes.c_void_p()
-        self.brushes: dict[int, ctypes.c_void_p] = {}
-        self.pens: dict[tuple[int, float], ctypes.c_void_p] = {}
-
-        if sys.platform != "win32" or _gdip is None:
-            return
-        si = _GdiplusStartupInput(1, None, False, False)
-        if _gdip.GdiplusStartup(ctypes.byref(self.token), ctypes.byref(si), None) != 0:
-            return
-        for fname in ("Consolas", "Cascadia Mono", "Segoe UI"):
-            fam = ctypes.c_void_p()
-            if _gdip.GdipCreateFontFamilyFromName(fname, None, ctypes.byref(fam)) == 0 and fam.value:
-                self.font_family = fam
-                break
-        if not self.font_family.value:
-            _gdip.GdiplusShutdown(self.token)
-            return
-        _gdip.GdipCreateStringFormat(0, 0, ctypes.byref(self.sf_left))
-        _gdip.GdipSetStringFormatAlign(self.sf_left, 0)  # Near (left)
-        _gdip.GdipCreateStringFormat(0, 0, ctypes.byref(self.sf_right))
-        _gdip.GdipSetStringFormatAlign(self.sf_right, 2)  # Far (right)
-        self.mem_dc = _gdi32.CreateCompatibleDC(None)
-        self.ready = bool(self.mem_dc)
-
-    def ensure_surface(self, w: int, h: int, font_px: float) -> bool:
-        if not self.ready or _gdip is None:
-            return False
-        if w != self.w or h != self.h or not self.hbmp:
-            if self.hbmp:
-                _gdi32.SelectObject(self.mem_dc, self.old_bmp)
-                _gdi32.DeleteObject(self.hbmp)
-                self.hbmp = None
-            bmi = _BITMAPINFOHEADER()
-            bmi.biSize = ctypes.sizeof(_BITMAPINFOHEADER)
-            bmi.biWidth = w
-            bmi.biHeight = -h  # Top-down 32-bit BGRA
-            bmi.biPlanes = 1
-            bmi.biBitCount = 32
-            bits = ctypes.c_void_p()
-            self.hbmp = _gdi32.CreateDIBSection(self.mem_dc, ctypes.byref(bmi), 0, ctypes.byref(bits), None, 0)
-            if not self.hbmp:
-                return False
-            self.old_bmp = _gdi32.SelectObject(self.mem_dc, self.hbmp)
-            self.w = w
-            self.h = h
-        if abs(font_px - self.font_size) > 0.1 or not self.font.value:
-            if self.font.value:
-                _gdip.GdipDeleteFont(self.font)
-                self.font = ctypes.c_void_p()
-            _gdip.GdipCreateFont(
-                self.font_family, ctypes.c_float(font_px), _GDIP_FONT_BOLD, _GDIP_UNIT_PIXEL, ctypes.byref(self.font)
-            )
-            self.font_size = font_px
-        return bool(self.hbmp and self.font.value)
-
-    def brush(self, argb: int) -> ctypes.c_void_p:
-        b = self.brushes.get(argb)
-        if b is None:
-            b = ctypes.c_void_p()
-            _gdip.GdipCreateSolidFill(ctypes.c_uint32(argb), ctypes.byref(b))
-            self.brushes[argb] = b
-        return b
-
-    def pen(self, argb: int, width: float) -> ctypes.c_void_p:
-        key = (argb, round(width, 2))
-        p = self.pens.get(key)
-        if p is None:
-            p = ctypes.c_void_p()
-            _gdip.GdipCreatePen1(ctypes.c_uint32(argb), ctypes.c_float(width), _GDIP_UNIT_PIXEL, ctypes.byref(p))
-            self.pens[key] = p
-        return p
-
-    def dispose(self) -> None:
-        if _gdip is not None:
-            for b in self.brushes.values():
-                if b.value:
-                    _gdip.GdipDeleteBrush(b)
-            self.brushes.clear()
-            for p in self.pens.values():
-                if p.value:
-                    _gdip.GdipDeletePen(p)
-            self.pens.clear()
-            for obj, fn in (
-                (self.font, _gdip.GdipDeleteFont),
-                (self.font_family, _gdip.GdipDeleteFontFamily),
-                (self.sf_left, _gdip.GdipDeleteStringFormat),
-                (self.sf_right, _gdip.GdipDeleteStringFormat),
-            ):
-                if obj.value:
-                    fn(obj)
-        if self.hbmp and self.mem_dc:
-            _gdi32.SelectObject(self.mem_dc, self.old_bmp)
-            _gdi32.DeleteObject(self.hbmp)
-            self.hbmp = None
-        if self.mem_dc:
-            _gdi32.DeleteDC(self.mem_dc)
-            self.mem_dc = None
-        if self.ready and _gdip is not None and self.token.value:
-            _gdip.GdiplusShutdown(self.token)
-        self.ready = False
-
-
-def _get_window_visible_rect(hwnd: int) -> tuple[int, int, int, int] | None:
-    """Return `(left, top, width, height)` of the visible window bounds (excluding DWM shadow margins)."""
-    if sys.platform != "win32" or not hwnd:
-        return None
-    rc = wintypes.RECT()
-    got = False
-    if _dwmapi_ov is not None:
-        try:
-            hr = _dwmapi_ov.DwmGetWindowAttribute(
-                hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(rc), ctypes.sizeof(rc)
-            )
-            if hr == 0:
-                got = True
-        except Exception:
-            pass
-    if not got:
-        if not _user32.GetWindowRect(hwnd, ctypes.byref(rc)):
-            return None
-    w = rc.right - rc.left
-    h = rc.bottom - rc.top
-    if w < 120 or h < 80:
-        return None
-    return int(rc.left), int(rc.top), int(w), int(h)
 
 
 def _is_window_cloaked(hwnd: int) -> bool:
@@ -1153,7 +683,7 @@ def _is_likely_game_process(
 
 
 def list_attachable_windows() -> list[dict[str, Any]]:
-    """List visible top-level desktop apps/games the user can attach the FPS overlay to."""
+    """List visible top-level desktop apps/games the user can target in RTSS app mode."""
     if sys.platform != "win32":
         return []
     self_pid = os.getpid()
@@ -1190,6 +720,7 @@ def list_attachable_windows() -> list[dict[str, Any]]:
                 "nvidia overlay.exe",
                 "nvidia share.exe",
                 "gameedit.exe",
+                "rtss.exe",
             ):
                 return True
             _user32.GetClassNameW(hwnd, cls_buf, len(cls_buf))
@@ -1225,7 +756,7 @@ def list_attachable_windows() -> list[dict[str, Any]]:
 
 
 class FpsOverlayManager:
-    """Manages the live transparent Win32 OSD window, telemetry engine, and global hotkeys."""
+    """Manages RTSS SharedMemoryV2 OSD output, hardware telemetry, and global hotkeys."""
 
     def __init__(
         self,
@@ -1236,20 +767,19 @@ class FpsOverlayManager:
         self._telemetry = telemetry or FpsTelemetryEngine()
         self._config = FpsOverlayConfig.from_payload(initial_config)
         self._thread: threading.Thread | None = None
-        self._hwnd: int | None = None
-        self._ready_event = threading.Event()
+        self._stop_event = threading.Event()
+        self._wake_event = threading.Event()
         self._active = False
         self._visible_now = False
         self._attached_process = ""
+        self._active_backend = "rtss"
+        self._rtss = RtssOsdClient()
         self._self_pid = os.getpid()
         self._pid_path_cache: dict[int, tuple[str, str]] = {}
-        self._last_rect: tuple[int, int, int, int] = (0, 0, 0, 0)
-        self._topmost_burst_left: int = 0
         self._last_snapshot: dict[str, Any] = self._telemetry.get_snapshot()
-        self._gdip_cache: _GdipSurfaceCache | None = None
         self._apply_telemetry_target_locked()
 
-        # Cached parsed hotkey VKs (recomputed only on config updates, zero string/set allocations per tick)
+        # Cached parsed hotkey VKs (recomputed only on config updates)
         self._hk_stop = threading.Event()
         self._hk_wake = threading.Event()
         self._hk_thread: threading.Thread | None = None
@@ -1281,10 +811,6 @@ class FpsOverlayManager:
             self._telemetry.set_preferred_process(self._config.target_process)
         else:
             self._telemetry.set_preferred_process("")
-
-    def _is_currently_visible(self) -> bool:
-        with self._lock:
-            return self._active and self._visible_now
 
     @property
     def telemetry(self) -> FpsTelemetryEngine:
@@ -1334,7 +860,6 @@ class FpsOverlayManager:
                     self._hk_wake.clear()
                     if self._hk_stop.is_set():
                         break
-                    # Zero wakeups while FPS hotkeys are disabled
                     self._hk_wake.wait()
                     continue
 
@@ -1364,17 +889,45 @@ class FpsOverlayManager:
                 pass
             self._hk_stop.wait(0.075)
 
+    @staticmethod
+    def _merge_rtss_telemetry(snap: dict[str, Any], active_app: dict[str, Any] | None) -> dict[str, Any]:
+        if not active_app:
+            return snap
+        out = dict(snap)
+        cur_fps = float(out.get("fps") or 0.0)
+        rtss_fps = float(active_app.get("fps") or 0.0)
+        if rtss_fps > 0.0 and (cur_fps <= 0.0 or out.get("source_mode") != "etw"):
+            out["fps"] = rtss_fps
+            if float(active_app.get("frametime_ms") or 0.0) > 0.0:
+                out["frametime_ms"] = float(active_app["frametime_ms"])
+            if active_app.get("api_name"):
+                out["api_name"] = str(active_app["api_name"])
+            if active_app.get("process_name"):
+                out["process_name"] = str(active_app["process_name"])
+            if out.get("source_mode") != "etw":
+                out["source_mode"] = "rtss"
+        elif not out.get("process_name") and active_app.get("process_name"):
+            out["process_name"] = str(active_app["process_name"])
+        return out
+
     def get_state(self, *, include_live: bool = True) -> dict[str, Any]:
         with self._lock:
             cfg = self._config.to_dict()
             active = self._active
             visible_now = self._visible_now
             attached_proc = self._attached_process
+            active_backend = self._active_backend
         snap = self._telemetry.get_snapshot() if include_live else dict(self._last_snapshot)
+        rtss_status = get_rtss_status()
+        if include_live and rtss_status["running"]:
+            rtss_apps = read_rtss_hooked_apps(preferred_exe=attached_proc)
+            snap = self._merge_rtss_telemetry(snap, rtss_apps.get("active_app"))
         return {
             "active": active,
             "visible_now": visible_now,
             "attached_process": attached_proc,
+            "active_backend": active_backend,
+            "rtss": rtss_status,
             "telemetry_running": self._telemetry.is_running,
             "windows_autostart": get_windows_autostart_enabled(),
             "config": cfg,
@@ -1397,11 +950,19 @@ class FpsOverlayManager:
             active = self._active
             visible_now = self._visible_now
             attached_proc = self._attached_process
+            active_backend = self._active_backend
+        rtss_status = get_rtss_status()
+        if rtss_status["running"]:
+            rtss_apps = read_rtss_hooked_apps(preferred_exe=attached_proc)
+            snap = self._merge_rtss_telemetry(snap, rtss_apps.get("active_app"))
+        with self._lock:
             self._last_snapshot = snap
         return {
             "active": active,
             "visible_now": visible_now,
             "attached_process": attached_proc,
+            "active_backend": active_backend,
+            "rtss": rtss_status,
             "telemetry": snap,
             "osd_lines": [
                 {"label": lbl, "value": val, "tone": tone}
@@ -1423,23 +984,30 @@ class FpsOverlayManager:
                 self._config = FpsOverlayConfig.from_payload(payload, self._config)
                 self._refresh_cached_hotkeys_locked()
                 self._apply_telemetry_target_locked()
-            if self._active and self._hwnd:
-                hwnd = self._hwnd
-                _user32.PostMessageW(hwnd, WM_APP_CONFIG, 0, 0)
+            if self._active and self._thread and self._thread.is_alive():
+                self._wake_event.set()
                 return self.get_state()
             old_thread = self._thread
 
         if old_thread and old_thread.is_alive() and old_thread is not threading.current_thread():
             old_thread.join(timeout=1.5)
 
+        st_rtss = get_rtss_status()
+        if st_rtss["installed"]:
+            ensure_rtss_profiles(install_exe=st_rtss["install_path"], reload_now=st_rtss["running"])
+            if not st_rtss["running"]:
+                launch_rtss(wait_sec=3.0)
+
         self._telemetry.start()
 
         with self._lock:
-            self._ready_event.clear()
-            self._thread = threading.Thread(target=self._run_loop, name="GameEditFpsOsd", daemon=True)
+            self._stop_event.clear()
+            self._wake_event.clear()
+            self._active = True
+            self._active_backend = "rtss" if get_rtss_status()["running"] else "rtss_waiting"
+            self._thread = threading.Thread(target=self._run_loop, name="GameEditRtssOsd", daemon=True)
             self._thread.start()
 
-        self._ready_event.wait(timeout=3.0)
         return self.get_state()
 
     def update(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -1447,24 +1015,24 @@ class FpsOverlayManager:
             self._config = FpsOverlayConfig.from_payload(payload, self._config)
             self._refresh_cached_hotkeys_locked()
             self._apply_telemetry_target_locked()
-            hwnd = self._hwnd if self._active else None
-        if hwnd and sys.platform == "win32":
-            _user32.PostMessageW(hwnd, WM_APP_CONFIG, 0, 0)
+            active = self._active
+        if active:
+            self._wake_event.set()
         return self.get_state()
 
     def stop(self, *, stop_telemetry: bool = True) -> dict[str, Any]:
+        self._stop_event.set()
+        self._wake_event.set()
         with self._lock:
-            hwnd = self._hwnd
             thread = self._thread
-        if hwnd and sys.platform == "win32":
-            _user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
         if thread and thread.is_alive() and thread is not threading.current_thread():
             thread.join(timeout=2.0)
+        self._rtss.release_osd()
         with self._lock:
             self._active = False
             self._visible_now = False
             self._attached_process = ""
-            self._hwnd = None
+            self._active_backend = "rtss"
             self._thread = None
         if stop_telemetry and not self._telemetry.get_benchmark_status().get("recording"):
             self._telemetry.stop()
@@ -1475,7 +1043,7 @@ class FpsOverlayManager:
         self.stop(stop_telemetry=True)
         self._telemetry.stop()
 
-    # --- Window Attachment, Geometry & Per-Pixel Alpha GDI+ Painting ---
+    # --- Foreground Detection & RTSS Push Loop ---
 
     def _lookup_pid_exe_path(self, pid: int) -> tuple[str, str]:
         cached = self._pid_path_cache.get(pid)
@@ -1489,379 +1057,114 @@ class FpsOverlayManager:
         self._pid_path_cache[pid] = pair
         return pair
 
-    def _resolve_attach_target(
-        self,
-        cfg: FpsOverlayConfig,
-    ) -> tuple[bool, tuple[int, int, int, int] | None, str]:
-        """Determine `(should_show, anchor_rect, attached_exe)` for current attach_mode."""
-        if cfg.attach_mode == "monitor":
-            return True, None, ""
-
+    def _inspect_foreground(self) -> tuple[int, str, str, str]:
+        """Return `(pid, exe, full_path_lower, class_lower)` for the foreground window."""
         if sys.platform != "win32":
-            return False, None, ""
-
+            return 0, "", "", ""
         fg_hwnd = _user32.GetForegroundWindow()
         if not fg_hwnd or not _user32.IsWindowVisible(fg_hwnd) or _user32.IsIconic(fg_hwnd):
-            return False, None, ""
-
+            return 0, "", "", ""
         pid = wintypes.DWORD(0)
         _user32.GetWindowThreadProcessId(fg_hwnd, ctypes.byref(pid))
         pid_int = int(pid.value)
         if pid_int <= 4 or pid_int == self._self_pid:
-            return False, None, ""
-
+            return 0, "", "", ""
         exe, full_low = self._lookup_pid_exe_path(pid_int)
-        exe_low = exe.lower()
-        if not exe_low:
-            return False, None, ""
-
-        if cfg.attach_mode == "app":
-            target = cfg.target_process.lower()
-            if not target or exe_low != target:
-                return False, None, ""
-            rect = _get_window_visible_rect(int(fg_hwnd))
-            return (rect is not None), rect, exe
-
-        # Default "games" mode: auto-attach only to active game windows, never desktop/browsers/shell
         cls_buf = ctypes.create_unicode_buffer(128)
         _user32.GetClassNameW(fg_hwnd, cls_buf, len(cls_buf))
         cls_low = cls_buf.value.strip().lower()
-        has_3d = self._telemetry.has_active_3d_frames(pid_int)
-        if not _is_likely_game_process(exe_low, full_low, cls_low, has_3d_etw=has_3d):
-            return False, None, ""
+        return pid_int, exe, full_low, cls_low
 
-        rect = _get_window_visible_rect(int(fg_hwnd))
-        return (rect is not None), rect, exe
-
-    def _compute_window_rect(
-        self,
-        cfg: FpsOverlayConfig,
-        lines: list[tuple[str, str, str]],
-        anchor_rect: tuple[int, int, int, int] | None = None,
-    ) -> tuple[int, int, int, int]:
-        s = cfg.scale
-        pad_x = max(6, round((10 if cfg.show_bg else 5) * s))
-        pad_y = max(4, round((8 if cfg.show_bg else 4) * s))
-        row_h = max(16, round(19 * s))
-        char_w = max(6.8, 8.6 * s)
-
-        if cfg.layout == "horizontal":
-            parts = [f"{lbl} {val}" for lbl, val, _ in lines]
-            full_text = "  |  ".join(parts)
-            w = max(round(200 * s), pad_x * 2 + round(len(full_text) * char_w) + round(14 * s))
-            h = pad_y * 2 + row_h + (round(34 * s) if cfg.show_graph else 0)
-        else:
-            max_lbl = max((len(lbl) for lbl, _, _ in lines), default=4)
-            max_val = max((len(val) for _, val, _ in lines), default=6)
-            col_gap = round(14 * s)
-            w = max(
-                round(190 * s),
-                pad_x * 2 + round((max_lbl + max_val) * char_w) + col_gap + round(14 * s),
-            )
-            graph_h = round(42 * s) if (cfg.show_graph and cfg.layout != "compact") else 0
-            h = pad_y * 2 + len(lines) * row_h + (graph_h + round(6 * s) if graph_h else 0)
-
-        w = min(1280, max(140, int(w)))
-        h = min(680, max(28, int(h)))
-
-        if anchor_rect is not None:
-            ml, mt, mw, mh = anchor_rect
-        else:
-            monitors = list_monitors()
-            mon = monitors[cfg.monitor_index] if cfg.monitor_index < len(monitors) else monitors[0]
-            ml, mt, mw, mh = mon["left"], mon["top"], mon["width"], mon["height"]
-
-        pos = cfg.position
-        if pos.endswith("_left"):
-            x = ml + cfg.offset_x
-        elif pos.endswith("_right"):
-            x = ml + mw - w - cfg.offset_x
-        else:
-            x = ml + (mw - w) // 2 + cfg.offset_x
-
-        if pos.startswith("top_"):
-            y = mt + cfg.offset_y
-        else:
-            y = mt + mh - h - cfg.offset_y
-
-        return x, y, w, h
-
-    def _render_layered(
-        self,
-        hwnd: int,
-        cfg: FpsOverlayConfig,
-        snap: dict[str, Any],
-        anchor_rect: tuple[int, int, int, int] | None = None,
-    ) -> None:
-        cache = self._gdip_cache
-        if cache is None or not cache.ready or _gdip is None:
-            return
-
-        lines = build_osd_lines(cfg, snap)
-        x, y, w, h = self._compute_window_rect(cfg, lines, anchor_rect=anchor_rect)
-        s = cfg.scale
-        font_px = max(11.5, round(13.5 * s, 1))
-        if not cache.ensure_surface(w, h, font_px):
-            return
-
-        gfx = ctypes.c_void_p()
-        if _gdip.GdipCreateFromHDC(cache.mem_dc, ctypes.byref(gfx)) != 0 or not gfx.value:
-            return
-
-        try:
-            _gdip.GdipSetTextRenderingHint(gfx, _GDIP_TEXT_HINT_AA_GRID)
-            _gdip.GdipSetSmoothingMode(gfx, _GDIP_SMOOTH_AA)
-            # Clear to 100% transparent alpha (0x00000000)
-            _gdip.GdipGraphicsClear(gfx, 0x00000000)
-
-            palette = resolve_osd_palette(cfg)
-
-            # Optional subtle translucent backdrop (OFF by default — pure floating text!)
-            if cfg.show_bg:
-                bg_brush = cache.brush(_hex_to_argb(palette["bg"], 122))
-                _gdip.GdipFillRectangle(gfx, bg_brush, 0.0, 0.0, float(w), float(h))
-
-            shadow_brush = cache.brush(0xE8000000)
-            accent_argb = _hex_to_argb(palette["accent"], 255)
-            muted_argb = _hex_to_argb(palette["muted"], 220)
-
-            def tone_argb(tone: str) -> int:
-                return _hex_to_argb(palette.get(tone, palette["fps"]), 255)
-
-            def draw_outlined(tx: float, ty: float, tw: float, th: float, text: str, argb: int, sf: ctypes.c_void_p) -> None:
-                if not text:
-                    return
-                n = len(text)
-                # Crisp 4-way dark outline + subtle drop shadow for maximum contrast on any game background
-                for dx, dy in ((-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0), (1.0, 1.0)):
-                    rc_s = _RectF(tx + dx, ty + dy, tw, th)
-                    _gdip.GdipDrawString(gfx, text, n, cache.font, ctypes.byref(rc_s), sf, shadow_brush)
-                rc = _RectF(tx, ty, tw, th)
-                _gdip.GdipDrawString(gfx, text, n, cache.font, ctypes.byref(rc), sf, cache.brush(argb))
-
-            pad_x = float(max(6, round((10 if cfg.show_bg else 5) * s)))
-            pad_y = float(max(4, round((8 if cfg.show_bg else 4) * s)))
-            row_h = float(max(16, round(19 * s)))
-            char_w = float(max(6.8, 8.6 * s))
-
-            if cfg.layout == "horizontal":
-                cx = pad_x
-                cy = pad_y
-                for idx, (lbl, val, tone) in enumerate(lines):
-                    if idx > 0:
-                        sep = " | "
-                        sw = len(sep) * char_w + 4.0
-                        draw_outlined(cx, cy, sw, row_h + 2.0, sep, muted_argb, cache.sf_left)
-                        cx += len(sep) * char_w
-                    lbl_col = tone_argb(tone) if tone in ("gpu", "cpu", "ram", "spike") else accent_argb
-                    lw = (len(lbl) + 1) * char_w + 6.0
-                    draw_outlined(cx, cy, lw, row_h + 2.0, lbl + " ", lbl_col, cache.sf_left)
-                    cx += (len(lbl) + 1) * char_w
-                    vw = len(val) * char_w + 8.0
-                    draw_outlined(cx, cy, vw, row_h + 2.0, val, tone_argb(tone), cache.sf_left)
-                    cx += len(val) * char_w
-                graph_top = pad_y + row_h + 4.0 * s
-            else:
-                cy = pad_y
-                inner_w = max(40.0, float(w) - pad_x * 2.0)
-                for lbl, val, tone in lines:
-                    lbl_col = tone_argb(tone) if tone in ("gpu", "cpu", "ram", "spike") else accent_argb
-                    draw_outlined(pad_x, cy, inner_w, row_h + 2.0, lbl, lbl_col, cache.sf_left)
-                    draw_outlined(pad_x, cy, inner_w, row_h + 2.0, val, tone_argb(tone), cache.sf_right)
-                    cy += row_h
-                graph_top = cy + 3.0 * s
-
-            # Transparent floating Frametime Graph (no solid black box!)
-            if cfg.show_graph and cfg.layout != "compact":
-                g_left = pad_x
-                g_right = float(w) - pad_x
-                g_bottom = float(h) - pad_y
-                g_top = graph_top
-                gw = g_right - g_left
-                gh = g_bottom - g_top
-                if gw >= 40.0 and gh >= 16.0:
-                    if cfg.show_bg:
-                        g_bg = cache.brush(0x5506080C)
-                        _gdip.GdipFillRectangle(gfx, g_bg, g_left, g_top, gw, gh)
-
-                    samples = list(snap.get("frametime_graph") or [])
-                    max_ms = max(35.0, min(100.0, (max(samples) * 1.15) if samples else 35.0))
-
-                    # Subtle 16.67ms (60 FPS) guide line
-                    ref_y = g_bottom - ((16.67 / max_ms) * (gh - 4.0)) - 2.0
-                    if g_top + 2.0 < ref_y < g_bottom - 2.0:
-                        ref_pen = cache.pen(0x554ADE80, 1.0)
-                        _gdip.GdipDrawLine(gfx, ref_pen, g_left, ref_y, g_right, ref_y)
-
-                    if len(samples) >= 2:
-                        line_w = max(1.3, 1.6 * s)
-                        sh_pen = cache.pen(0xC0000000, line_w + 1.4)
-                        g_pen = cache.pen(_hex_to_argb(palette["graph"], 245), line_w)
-                        sp_pen = cache.pen(_hex_to_argb(palette["spike"], 255), line_w)
-                        n = len(samples)
-                        step_x = (gw - 2.0) / max(1, n - 1)
-                        prev_x = g_left + 1.0
-                        prev_y = g_bottom - 2.0 - (min(samples[0], max_ms) / max_ms * (gh - 4.0))
-                        for i in range(1, n):
-                            px = g_left + 1.0 + i * step_x
-                            val_ms = samples[i]
-                            py = g_bottom - 2.0 - (min(val_ms, max_ms) / max_ms * (gh - 4.0))
-                            _gdip.GdipDrawLine(gfx, sh_pen, prev_x, prev_y + 1.0, px, py + 1.0)
-                            _gdip.GdipDrawLine(gfx, sp_pen if val_ms >= 33.3 else g_pen, prev_x, prev_y, px, py)
-                            prev_x, prev_y = px, py
-        finally:
-            _gdip.GdipDeleteGraphics(gfx)
-
-        pt_dst = wintypes.POINT(x, y)
-        sz = wintypes.SIZE(w, h)
-        pt_src = wintypes.POINT(0, 0)
-        blend = _BLENDFUNCTION(AC_SRC_OVER, 0, max(80, min(255, int(cfg.opacity))), AC_SRC_ALPHA)
-        _user32.UpdateLayeredWindow(
-            hwnd, None, ctypes.byref(pt_dst), ctypes.byref(sz),
-            cache.mem_dc, ctypes.byref(pt_src), 0, ctypes.byref(blend), ULW_ALPHA,
-        )
-        if (x, y, w, h) != self._last_rect:
-            self._last_rect = (x, y, w, h)
-            _user32.SetWindowPos(
-                hwnd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW
-            )
-
-    def _sync_visibility_and_render(self, hwnd: int, *, force_reposition: bool = False) -> None:
+    def _sync_rtss_tick(self) -> None:
         with self._lock:
             cfg = FpsOverlayConfig(**self._config.to_dict())
-            was_visible = self._visible_now
 
-        should_show, anchor_rect, attached_exe = self._resolve_attach_target(cfg)
-        if not should_show:
+        fg_pid, fg_exe, fg_full_low, fg_cls_low = self._inspect_foreground()
+        fg_exe_low = fg_exe.lower()
+        target_low = cfg.target_process.lower()
+
+        pref_exe = target_low if (cfg.attach_mode == "app" and target_low) else fg_exe
+        rtss_info = read_rtss_hooked_apps(preferred_pid=fg_pid or None, preferred_exe=pref_exe)
+
+        if not rtss_info["running"]:
             with self._lock:
                 self._visible_now = False
                 self._attached_process = ""
-            if was_visible or force_reposition:
-                _user32.ShowWindow(hwnd, SW_HIDE)
+                self._active_backend = "rtss_waiting"
             return
 
-        snap = self._telemetry.get_snapshot()
+        active_app = rtss_info.get("active_app")
+        pid_to_exe = rtss_info.get("pid_to_exe") or {}
+        if not fg_exe and fg_pid in pid_to_exe:
+            fg_exe = str(pid_to_exe[fg_pid])
+            fg_exe_low = fg_exe.lower()
+        fg_hooked = fg_pid > 4 and fg_pid in rtss_info["hooked_pids"]
+        active_proc_name = str((active_app or {}).get("process_name") or "")
+
+        if cfg.attach_mode == "app":
+            if not target_low:
+                should_push = False
+                disp_proc = ""
+            else:
+                fg_matches = fg_exe_low == target_low
+                rtss_matches = active_proc_name.lower() == target_low
+                should_push = fg_matches or rtss_matches
+                disp_proc = fg_exe if fg_matches else (active_proc_name if rtss_matches else "")
+        else:
+            # Default "games" mode: push ONLY when the focused foreground window is a game
+            # (never leak OSD onto VPN clients like Hiddify, browsers, or desktop apps)
+            has_3d = fg_pid > 4 and self._telemetry.has_active_3d_frames(fg_pid)
+            fg_is_game = bool(fg_exe_low) and _is_likely_game_process(
+                fg_exe_low, fg_full_low, fg_cls_low, has_3d_etw=has_3d
+            )
+            should_push = fg_hooked or fg_is_game
+            disp_proc = fg_exe if should_push else ""
+
+        if not should_push:
+            if self._rtss.is_slot_claimed:
+                self._rtss.release_osd()
+            with self._lock:
+                self._visible_now = False
+                self._attached_process = ""
+                self._active_backend = "rtss"
+            return
+
+        snap = self._merge_rtss_telemetry(self._telemetry.get_snapshot(), active_app)
+        lines = build_osd_lines(cfg, snap)
+        graph_samples = (
+            list(snap.get("frametime_graph") or [])
+            if (cfg.show_graph and cfg.layout != "compact")
+            else None
+        )
+        pushed = self._rtss.update_osd(
+            lines,
+            resolve_osd_palette(cfg),
+            layout=cfg.layout,
+            position=cfg.position,
+            scale=cfg.scale,
+            graph_samples=graph_samples,
+        )
         with self._lock:
             self._last_snapshot = snap
-            self._visible_now = True
-            self._attached_process = attached_exe
-
-        if force_reposition or not was_visible:
-            self._last_rect = (0, 0, 0, 0)
-        self._render_layered(hwnd, cfg, snap, anchor_rect=anchor_rect)
-        if force_reposition or not was_visible:
-            _user32.SetWindowPos(
-                hwnd, HWND_TOPMOST, 0, 0, 0, 0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-            )
-
-    def _on_foreground_event(self, hwnd: int) -> None:
-        self._sync_visibility_and_render(hwnd, force_reposition=True)
-
-    def _arm_topmost_burst(self, hwnd: int) -> None:
-        """Schedule 4 fast TOPMOST re-assertions (every 180ms) after focus/mode switches so DX11 FSO games stay behind."""
-        self._topmost_burst_left = 4
-        _user32.SetTimer(hwnd, 3, 180, None)
-
-    def _step_topmost_burst(self, hwnd: int) -> None:
-        if self._topmost_burst_left <= 0:
-            _user32.KillTimer(hwnd, 3)
-            return
-        self._topmost_burst_left -= 1
-        self._sync_visibility_and_render(hwnd, force_reposition=True)
-        if self._topmost_burst_left <= 0:
-            _user32.KillTimer(hwnd, 3)
-
-    def _on_refresh_tick(self, hwnd: int) -> None:
-        self._sync_visibility_and_render(hwnd, force_reposition=False)
-
-    def _apply_layout_and_timer(self, hwnd: int) -> None:
-        with self._lock:
-            refresh_ms = self._config.refresh_ms
-        self._sync_visibility_and_render(hwnd, force_reposition=True)
-        _user32.KillTimer(hwnd, 1)
-        _user32.SetTimer(hwnd, 1, refresh_ms, None)
+            self._visible_now = bool(pushed)
+            self._attached_process = disp_proc
+            self._active_backend = "rtss"
 
     def _run_loop(self) -> None:
-        hwnd: int | None = None
-        fg_hook: Any = None
-        move_hook: Any = None
-        cache = _GdipSurfaceCache()
-        self._gdip_cache = cache
         try:
-            hinstance = _kernel32.GetModuleHandleW(None)
-            _ensure_fps_class_registered(hinstance)
-
-            with self._lock:
-                cfg = FpsOverlayConfig(**self._config.to_dict())
-                snap = self._telemetry.get_snapshot()
-                self._last_snapshot = snap
-            lines = build_osd_lines(cfg, snap)
-            x, y, w, h = self._compute_window_rect(cfg, lines)
-
-            ex_style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
-            raw_hwnd = _user32.CreateWindowExW(
-                ex_style,
-                _FPS_CLASS_NAME,
-                "GameEdit FPS Overlay",
-                WS_POPUP,
-                x, y, w, h,
-                None, None, hinstance, None,
-            )
-            if not raw_hwnd:
-                self._ready_event.set()
-                return
-
-            hwnd = int(raw_hwnd)
-            with _FPS_INSTANCES_LOCK:
-                _FPS_INSTANCES_BY_HWND[hwnd] = self
-            with self._lock:
-                self._hwnd = hwnd
-                self._active = True
-
-            # Zero-polling OS hooks: react instantly on window focus switch or move/resize end
-            fg_hook = _user32.SetWinEventHook(
-                EVENT_SYSTEM_FOREGROUND,
-                EVENT_SYSTEM_FOREGROUND,
-                None,
-                _IMMORTAL_FG_HOOK_CB,
-                0,
-                0,
-                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
-            )
-            move_hook = _user32.SetWinEventHook(
-                EVENT_SYSTEM_MOVESIZEEND,
-                EVENT_SYSTEM_MOVESIZEEND,
-                None,
-                _IMMORTAL_FG_HOOK_CB,
-                0,
-                0,
-                WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
-            )
-
-            self._apply_layout_and_timer(hwnd)
-            _user32.SetTimer(hwnd, 2, 500, None)
-            self._ready_event.set()
-
-            msg = wintypes.MSG()
-            while _user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-                _user32.TranslateMessage(ctypes.byref(msg))
-                _user32.DispatchMessageW(ctypes.byref(msg))
+            while not self._stop_event.is_set():
+                try:
+                    self._sync_rtss_tick()
+                except Exception:
+                    pass
+                with self._lock:
+                    wait_sec = max(0.2, self._config.refresh_ms / 1000.0)
+                self._wake_event.wait(timeout=wait_sec)
+                self._wake_event.clear()
         finally:
-            for hk in (fg_hook, move_hook):
-                if hk:
-                    try:
-                        _user32.UnhookWinEvent(hk)
-                    except Exception:
-                        pass
-            if hwnd is not None:
-                with _FPS_INSTANCES_LOCK:
-                    _FPS_INSTANCES_BY_HWND.pop(hwnd, None)
-            cache.dispose()
-            self._gdip_cache = None
+            self._rtss.release_osd()
             with self._lock:
                 self._active = False
                 self._visible_now = False
                 self._attached_process = ""
-                self._hwnd = None
-            self._ready_event.set()
+                self._active_backend = "rtss"

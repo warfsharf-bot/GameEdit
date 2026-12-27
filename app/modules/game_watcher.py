@@ -14,7 +14,7 @@ class GameWatcherModule:
         icon="radar",
         status="active",
         badge="",
-        order=6,
+        order=7,
         capabilities=(
             "Фоновое определение запущенных игр без нагрузки на процессор",
             "Автоматическое переключение сохранённого прицела под каждую игру",
